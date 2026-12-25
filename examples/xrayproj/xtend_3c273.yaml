@@ -1,0 +1,74 @@
+schema_version: 2
+obsid: '000145000'
+target: 3C273
+source:
+  ra_deg: 187.27791594
+  dec_deg: 2.05238823
+  position_reference: inherited ICRS target coordinates
+image_pi: [83, 1665]
+image_bin: 4
+region:
+  mode: auto
+  shape: circle
+  full_radius_arcmin: 2.5
+  window_radius_arcmin: 2.0
+  window_width_arcmin: 2.0
+  window_length_arcmin: 7.0
+  pixel_scale_arcsec: 1.768
+  search_radius_arcmin: 1.0
+  smooth_sigma_arcsec: 12.0
+  refine_peak: true
+  background_radius_arcmin: 2.0
+  background_offset_arcmin: 9.5
+  center_exclusion_arcsec: 0.0
+  # Keys are exact reprocessed event basenames. Coordinates are DET pixels.
+  # Populate only after inspecting detector/window geometry; never use event extrema.
+  # Example syntax only: actual_event.evt: [xmin, xmax, ymin, ymax]
+  bounds_by_file: {}
+  # Provisional exclusion seen in the supplied 3C273 DET plot, not an
+  # exposure map or a verified detector boundary. Check against DET image.
+  # Each [xmin,xmax,ymin,ymax] vetoes backgrounds with any area inside it.
+  excluded_det_rectangles_by_file:
+    xa000145000xtd_p031100010_cl.evt:
+      - [680, 790, 825, 920]
+# Step 33 requires a human to verify the actual detector boundaries on the
+# DET image and exposure/bad-pixel map. Do not use event min/max as bounds.
+extraction:
+  region_policy: auto_badimg  # derive conservative DET boundaries from matching .bimg
+  event_file: xa000145000xtd_p031100010_cl.evt
+  source_candidate: src_candidate
+  background_candidate: bgd_candidate_below  # or bgd_candidate_above
+  allow_different_ccd: false   # explicit true only if adjacent CCD is deliberately used
+  approved_for_extraction: false  # manual mode only; auto mode makes exploratory products
+  reviewer: ''
+  review_note: ''
+  source_bounds_det: null       # manual mode only
+  background_bounds_det: null   # manual mode only
+  # Step 32 exclusions are inherited even if this list is empty.
+  excluded_det_rectangles: []
+  lc_pi: [83, 1665]  # nominal 0.5–10 keV light curves only
+  lc_bin_seconds: 128.0
+  lc_min_exposure_fraction: 0.0  # keep GTI-overlapping bins; inspect FRACEXP
+# Step 34: point-source response; no sky background subtraction or grouping.
+response:
+  numphoton: 600000
+  seed: 7
+  plot_bin_channels: 16  # display only; native PI stays at 4096 channels
+# Step 36: exploratory 3C 273 fit. Change the model/parameters here for future targets.
+fit:
+  model: tbabs*powerlaw
+  energy_keV: [1.0, 12.0]
+  abundance: wilm
+  cross_section: vern
+  # 1=NH [10^22 cm^-2], 2=photon index, 3=power-law normalization.
+  # NH=0.018 is a provisional fixed starting value, not a measured value.
+  parameters:
+    '1': {values: [0.018, 0.001, 0.0, 0.0, 1.0, 10.0], frozen: true}
+    '2': {values: [1.7, 0.01, -3.0, -2.0, 9.0, 10.0], frozen: false}
+    '3': {values: [0.01, 0.0001, 1.0e-10, 1.0e-8, 100.0, 100000.0], frozen: false}
+  iterations: 30
+  stability_delta_stat: 0.01
+  errors: false
+  error_delta_stat: 1.0
+  plot_sigma: 10.0
+  plot_max_bins: 200

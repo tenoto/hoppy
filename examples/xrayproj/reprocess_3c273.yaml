@@ -1,0 +1,17 @@
+# Resolve: QSG v3.2 section 4; Stage 1-2 only (ABC Guide section 5.5).
+schema_version: 1
+parameters:
+  create_ehkmkf: "no"
+  calc_pointing: "yes"
+  calc_optaxis: "yes"
+  calc_gtilost: "no"
+  calc_adrgti: "no"
+  calc_mxsgti: "no"
+  rsl_gainfile: CALDB
+  calmethod: FE55
+  linetocorrect: MnKa
+  seed: 650504
+  numevent: 1000
+  minevent: 200
+  extraspread: 40
+  spangti: "no"

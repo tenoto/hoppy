@@ -1,0 +1,12 @@
+retrieved_utc: '2026-10-29'
+sources:
+- file: 000145000_gain_report.pdf
+  url: https://heasarc.gsfc.nasa.gov/FTP/xrism/postlaunch/gainreports/0/000145000_resolve_energy_scale_report.pdf
+  sha256: 0b85f2c5a97b5f7c203b8e45372b88c2129d87eb8d3811c4b29e922e33512499
+- file: resolve_operation_log.txt
+  url: https://xrism.isas.jaxa.jp/research/observers/operation_log/Resolve/opelog_rsl_latest.txt
+  sha256: 5c575f616a0cc5fb24bf3b9b0349256d4dc8862d418ced579ecab5a8bf8900fb
+- file: satellite_operation_log.txt
+  url: https://xrism.isas.jaxa.jp/research/observers/operation_log/Satellite/opelog_bus_latest.txt
+  sha256: a351abaff64e2ff36c664405e9c89fbc265ba5b27d6d54027c46491e8ee1c687
+region_reference: QSG v3.2 section 10, sanitized DET boxes, pixels 12 and 27 excluded

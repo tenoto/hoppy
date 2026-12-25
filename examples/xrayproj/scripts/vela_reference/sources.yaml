@@ -1,0 +1,9 @@
+retrieved_utc: '2026-10-29'
+sources:
+- file: resolve_operation_log.txt
+  url: https://xrism.isas.jaxa.jp/research/observers/operation_log/Resolve/opelog_rsl_latest.txt
+  sha256: 5c575f616a0cc5fb24bf3b9b0349256d4dc8862d418ced579ecab5a8bf8900fb
+- file: satellite_operation_log.txt
+  url: https://xrism.isas.jaxa.jp/research/observers/operation_log/Satellite/opelog_bus_latest.txt
+  sha256: a351abaff64e2ff36c664405e9c89fbc265ba5b27d6d54027c46491e8ee1c687
+region_reference: QSG v3.2 section 10, sanitized DET boxes, pixels 12 and 27 excluded

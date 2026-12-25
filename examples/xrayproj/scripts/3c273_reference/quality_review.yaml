@@ -1,0 +1,38 @@
+schema_version: 1
+obsid: '000145000'
+reviewed_on: '2026-10-29'
+science_validation: pending
+official_gain_report:
+  status: numerical_summary_reviewed
+  file: 000145000_gain_report.pdf
+  report_generated: '2025-06-26'
+  processing_version: '03.00.013.009'
+  fw_hp_fwhm_eV: 4.5539
+  fw_hp_fwhm_error_eV: 0.0153
+  fw_hp_centroid_shift_eV: 0.0100
+  fw_hp_centroid_shift_error_eV: 0.0065
+  calibration_pixel_continuous_fwhm_eV: 4.5222
+  calibration_pixel_continuous_shift_eV: -0.0806
+  failed_fw_gain_solutions: 0
+  failed_calibration_pixel_gain_solutions: 0
+  limitation: Older trend-archive processing, not an independent validation of the current local HEASoft 6.37.1/CALDB13 run. Full-array values include pixel27 but exclude pixel12.
+operation_logs:
+  status: coverage_incomplete
+  exact_obsid_match: false
+  resolve_earliest_listed_date: '2024-01-15'
+  satellite_earliest_listed_date: '2024-11-16'
+  observation_start: '2024-01-06'
+  conclusion: No entry explicitly names 000145000 in the retrieved logs. Their date coverage does not establish absence of anomalies for this early observation.
+local_checks:
+  energy_scale_fitted: false
+  gain_history_coverage_review: pending
+  local_caldb_vs_official_report_comparison: pending
+  attitude_and_optical_axis_review: pending
+  background_assessment: pending
+response_assumptions:
+  grade: Hp
+  excluded_pixels: [12, 27]
+  weight_band_keV: [3, 10]
+  false_Ls_assumption: Ls excluded from response weights
+  response_approach: separate RMF and ARF; inspect pixel-dependent Hp fraction before precision science
+  optical_axis: No automatic application of the old HEASoft6.36/CALDB12 zero-offset workaround to this 6.37.1/CALDB13 run. Check the actual calibration and software behavior if absolute flux is important.
