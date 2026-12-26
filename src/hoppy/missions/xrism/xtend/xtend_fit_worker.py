@@ -1,7 +1,7 @@
 """Run one Xtend PHA with source RMF/ARF and measured local background.
 
 This worker runs under the HEASoft Python that provides PyXspec. It never
-changes the original step-34 spectra and writes a native XSPEC session.
+changes the original step-05 spectra and writes a native XSPEC session.
 """
 import json
 import math

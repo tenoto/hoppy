@@ -1,0 +1,6 @@
+schema_version: 1
+archive_root: ~/work/research/xray/heasarc
+paths:
+  archive: archive
+  process: process
+  analysis: analysis

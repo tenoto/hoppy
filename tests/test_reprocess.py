@@ -3,11 +3,12 @@ import hashlib
 import os
 import sys
 import tempfile
+import shutil
 import unittest
 from unittest.mock import patch
 import yaml
 from astropy.io import fits
-from hoppy.missions.xrism.reprocess import reprocess, DEFAULTS, FIXED, fits_summary
+from hoppy.missions.xrism.resolve.reprocess import reprocess, DEFAULTS, FIXED, fits_summary
 from hoppy.execution.records import write_yaml
 OBS = '201131010'
 
@@ -15,7 +16,7 @@ class ReprocessTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name); self.project = self.base/'project'; self.project.mkdir()
-        write_yaml(self.project/'config.yaml', dict(schema_version=1, paths=dict(archive='archive',process='process',analysis='analysis')))
+        write_yaml(self.project/'user_config.yaml', dict(schema_version=1, paths=dict(archive='archive',process='process',analysis='analysis')))
         write_yaml(self.project/'reprocess.yaml', dict(schema_version=1, parameters={}))
         self.source = self.project/f'archive/xrism/{OBS}'; self.source.mkdir(parents=True)
         files = []
@@ -26,8 +27,10 @@ class ReprocessTest(unittest.TestCase):
             g=fits.BinTableHDU.from_columns([fits.Column(name='START',format='D',array=[0.]),fits.Column(name='STOP',format='D',array=[10.])],name='GTI')
             fits.HDUList([fits.PrimaryHDU(),e,g]).writeto(p,checksum=True)
             files.append(dict(path=rel,status='complete',size=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()))
-        (self.source/'auxil').mkdir(); (self.source/'.hoppy').mkdir(); (self.source/'.hoppy/download.lock').touch()
-        write_yaml(self.source/'.hoppy/download.yaml',dict(status='complete',obsid=OBS,files=files))
+        (self.source/'auxil').mkdir()
+        self.metadata=self.project/f'records/xrism/{OBS}';self.metadata.mkdir(parents=True)
+        (self.metadata/'download.lock').touch()
+        write_yaml(self.metadata/'download.yaml',dict(status='complete',obsid=OBS,files=files))
         self.headas=self.base/'headas'; (self.headas/'syspfiles').mkdir(parents=True)
         names=set(DEFAULTS)|set(FIXED)|{'indir','outdir','steminputs','logfile','numerrs'}
         (self.headas/'syspfiles/xapipeline.par').write_text(''.join(f'{n},s,h,0,,,"test"\n' for n in sorted(names)))
@@ -59,7 +62,7 @@ p.write_text('numerrs,i,h,0,,,"errors"\\n')
 
     def test_execute_records_and_preserves_input(self):
         self.assertEqual(reprocess(self.project,OBS,execute=True,run_id='test')['status'],'complete')
-        step=self.project/f'process/xrism/{OBS}/runs/test/01_reprocess'
+        step=self.project/f'process/xrism/{OBS}/resolve/runs/test/01_reprocess'
         for file in ('step.yaml','parameters.yaml','parameters_after.yaml','environment.yaml','before.yaml','after.yaml','calibration.yaml','index.html','command.sh'):
             self.assertTrue((step/file).is_file(),file)
         after=yaml.safe_load((step/'after.yaml').read_text())
@@ -69,10 +72,25 @@ p.write_text('numerrs,i,h,0,,,"errors"\\n')
         self.assertNotIn('/do/not/use',(step/'command.sh').read_text())
         with self.assertRaises(FileExistsError): reprocess(self.project,OBS,execute=True,run_id='test')
 
+    def test_external_archive_remains_in_place(self):
+        external=self.base/'external/heasarc/xrism'/OBS
+        external.parent.mkdir(parents=True)
+        shutil.move(self.source,external)
+        cfg=yaml.safe_load((self.project/'user_config.yaml').read_text())
+        cfg['archive_root']=str(external.parent.parent)
+        write_yaml(self.project/'user_config.yaml',cfg)
+        result=reprocess(self.project,OBS,execute=True,run_id='external')
+        self.assertEqual(result['status'],'complete')
+        step=self.project/f'process/xrism/{OBS}/resolve/runs/external/01_reprocess'
+        record=yaml.safe_load((step/'step.yaml').read_text())
+        self.assertEqual(record['input'],str(external))
+        self.assertTrue(next(external.glob('resolve/event_uf/*.evt')).is_file())
+        self.assertFalse((self.project/'archive/xrism'/OBS).exists())
+
     def test_failure_saved(self):
         self.pipeline.write_text('#!/bin/sh\necho failed >&2\nexit 12\n')
         with self.assertRaisesRegex(RuntimeError,'exited with 12'): reprocess(self.project,OBS,execute=True,run_id='failure')
-        step=self.project/f'process/xrism/{OBS}/runs/failure/01_reprocess'
+        step=self.project/f'process/xrism/{OBS}/resolve/runs/failure/01_reprocess'
         self.assertEqual(yaml.safe_load((step/'step.yaml').read_text())['status'],'failed')
         self.assertIn('failed',(step/'logs/stderr.log').read_text())
         self.assertTrue((step/'index.html').exists())
@@ -87,7 +105,7 @@ p.write_text('numerrs,i,h,0,,,"errors"\\n')
         self.assertFalse((self.project/'process').exists())
 
     def test_incomplete_download(self):
-        write_yaml(self.source/'.hoppy/download.yaml',dict(status='running',obsid=OBS))
+        write_yaml(self.metadata/'download.yaml',dict(status='running',obsid=OBS))
         with self.assertRaisesRegex(RuntimeError,'completed HOPPY'): reprocess(self.project,OBS,execute=True)
 
     def test_missing_installed_parameter(self):
@@ -108,15 +126,15 @@ p.write_text('numerrs,i,h,0,,,"errors"\\n')
             reprocess(self.project,OBS,execute=True,run_id='fits-errors')
 
     def test_interrupt_status(self):
-        with patch('hoppy.missions.xrism.reprocess.run_command',side_effect=KeyboardInterrupt):
+        with patch('hoppy.missions.xrism.resolve.reprocess.run_command',side_effect=KeyboardInterrupt):
             with self.assertRaises(KeyboardInterrupt):
                 reprocess(self.project,OBS,execute=True,run_id='interrupted')
-        step=self.project/f'process/xrism/{OBS}/runs/interrupted/01_reprocess'
+        step=self.project/f'process/xrism/{OBS}/resolve/runs/interrupted/01_reprocess'
         self.assertEqual(yaml.safe_load((step/'step.yaml').read_text())['status'],'interrupted')
 
     def test_archive_lock(self):
         import fcntl
-        with open(self.source/'.hoppy/download.lock','r') as lock:
+        with open(self.metadata/'download.lock','r') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             with self.assertRaisesRegex(RuntimeError,'still running'):
                 reprocess(self.project,OBS,execute=True)

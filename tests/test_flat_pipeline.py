@@ -3,8 +3,8 @@ import numpy as np
 import pytest
 from astropy.io import fits
 from hoppy.execution import workflow as w
-from hoppy.missions.xrism import pipeline as p
-from hoppy.missions.xrism import pipeline_plots as plots
+from hoppy.missions.xrism.resolve import pipeline as p
+from hoppy.missions.xrism.resolve import pipeline_plots as plots
 
 
 def test_ids_and_collision(tmp_path):
@@ -23,7 +23,7 @@ def test_transitive_stale_rejected():
 
 
 def test_failed_retry_keeps_adoption_and_html(tmp_path,monkeypatch):
-    obs=tmp_path/'process/xrism/000145000';obs.mkdir(parents=True)
+    obs=tmp_path/'process/xrism/000145000/resolve';obs.mkdir(parents=True)
     wf=w.fresh('000145000','3C273');cfg={'obsid':'000145000','target':'3C273'}
     def success(root,obs,wf,cfg,num,dest,execute):
         dest.mkdir();(dest/'output').mkdir();(dest/'output/test.dat').write_text('data')
@@ -45,7 +45,7 @@ def test_failed_retry_keeps_adoption_and_html(tmp_path,monkeypatch):
 
 def test_reset_only_target_and_preflight_failure_preserves(tmp_path,monkeypatch):
     cfg={'obsid':'000145000','target':'3C273'}
-    a=tmp_path/'archive/xrism/000145000/a';b=tmp_path/'process/xrism/201131010/b';c=tmp_path/'process/xrism/000145000/old'
+    a=tmp_path/'archive/xrism/000145000/a';b=tmp_path/'process/xrism/201131010/b';c=tmp_path/'process/xrism/000145000/resolve/old'
     for f in (a,b,c):f.parent.mkdir(parents=True,exist_ok=True);f.write_text('keep')
     def fail(*args):raise RuntimeError('Missing CALDB')
     monkeypatch.setattr(p,'dispatch',fail)
@@ -57,7 +57,7 @@ def test_reset_only_target_and_preflight_failure_preserves(tmp_path,monkeypatch)
 
 
 def test_reset_rejects_symlink(tmp_path,monkeypatch):
-    target=tmp_path/'elsewhere';target.mkdir();obs=tmp_path/'process/xrism/000145000';obs.parent.mkdir(parents=True);obs.symlink_to(target)
+    target=tmp_path/'elsewhere';target.mkdir();obs=tmp_path/'process/xrism/000145000/resolve';obs.parent.mkdir(parents=True);obs.symlink_to(target)
     monkeypatch.setattr(p,'dispatch',lambda *a:None)
     with pytest.raises(ValueError):p.reset(tmp_path,{'obsid':'000145000','target':'3C273'},True)
     assert target.exists()
@@ -97,7 +97,7 @@ def test_xspec_worker_one_spectrum_two_tied_models(tmp_path,monkeypatch):
     """API mock checks wiring only; does not validate real XSPEC physics."""
     import json,sys
     from types import SimpleNamespace
-    from hoppy.missions.xrism import xspec_worker
+    from hoppy.missions.xrism.resolve import xspec_worker
     cfg={'model':'tbabs*powerlaw','abundance':'wilm','cross_section':'vern','energy_keV':[2,10],
          'pha_name':'xa000145000rsl_hp_spec.pi','response_stem':'xa000145000rsl_hp',
          'product_prefix':'xa000145000rsl_hp','metadata':{'obsid':'000145000'},

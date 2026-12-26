@@ -12,7 +12,8 @@ from astropy.io import fits
 
 def find_badimg(root, rep, obsid, stem):
     name=stem+'.bimg'
-    locations=(rep/'output',root/'archive/xrism'/obsid/'xtend/event_uf')
+    from hoppy.config.project import observation_archive
+    locations=(rep/'output',observation_archive(root,obsid)/'xtend/event_uf')
     for directory in locations:
         found=sorted(p for p in directory.rglob(name+'*') if p.is_file() and p.name in (name,name+'.gz')) if directory.is_dir() else []
         if len(found)>1:raise ValueError(f'Ambiguous bad-pixel image {name}: {found}')
@@ -162,7 +163,7 @@ def plot_review(badimg,event,regions,count_image,output,pi):
             closed=np.vstack((poly,poly[0]));ax.plot(closed[:,0],closed[:,1],color=color,lw=2,label=kind)
         ax.set_xlim(min(allx)-35,max(allx)+35);ax.set_ylim(min(ally)-45,max(ally)+45)
         ax.set_xlabel('DETX [pixel]');ax.set_ylabel('DETY [pixel]')
-        ax.set_title(f'Step 33 DET counts (PI {pi[0]}–{pi[1]}) over xtdflagpix footprint\n'
+        ax.set_title(f'Step 04 DET counts (PI {pi[0]}–{pi[1]}) over xtdflagpix footprint\n'
                      'Exploratory; inspect source-free background',fontsize=10)
         ax.legend(loc='upper right')
         for ext in ('.png','.pdf'):

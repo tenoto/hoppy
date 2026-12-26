@@ -1,4 +1,4 @@
-"""Xtend step 36: reproducible XSPEC W-stat fit and native QDP/PLT plots."""
+"""Xtend step 07: reproducible XSPEC W-stat fit and native QDP/PLT plots."""
 import json
 import math
 import os
@@ -62,20 +62,20 @@ def python_with_xspec(cfg):
 
 def plan(root,obs,wf,cfg):
     from . import xtend_pipeline as xp
-    ql=xp.dependency(obs,wf,'35')
+    ql=xp.dependency(obs,wf,'06')
     qresult=xp.w.read(ql/'results.yaml')
     if qresult.get('science_validation')!='manual_review_pending' or not qresult.get('manual_review_required'):
-        raise ValueError('Step 35 prefit QC is missing its review record')
+        raise ValueError('Step 06 prefit QC is missing its review record')
     if qresult.get('fit_band_keV')!=settings(cfg)['energy_keV']:
-        raise ValueError('Fit energy band changed since step 35; rerun 35')
-    response=xp.dependency(obs,wf,'34');rec=xp.w.read(response/'results.yaml')
+        raise ValueError('Fit energy band changed since step 06; rerun 35')
+    response=xp.dependency(obs,wf,'05');rec=xp.w.read(response/'results.yaml')
     products=rec.get('products',{})
     needed=('source_spectrum','background_spectrum','rmf','arf')
-    if any(k not in products for k in needed):raise ValueError('Step 34 lacks a linked PI/RMF/ARF product')
+    if any(k not in products for k in needed):raise ValueError('Step 05 lacks a linked PI/RMF/ARF product')
     paths={k:xp.inside(response/'output'/products[k]['file'],response) for k in needed}
     for k,p in paths.items():
         if not p.is_file() or xp.sha(p)!=products[k]['sha256']:
-            raise ValueError(f'Step-34 {k} file has changed')
+            raise ValueError(f'Step-05 {k} file has changed')
     source=paths['source_spectrum'];bg=paths['background_spectrum']
     with fits.open(source) as hd, fits.open(bg) as bd:
         sh=hd['SPECTRUM'].header;bh=bd['SPECTRUM'].header
@@ -98,18 +98,18 @@ def plan(root,obs,wf,cfg):
     xr._verify_arf(paths['arf'],paths['rmf'])
     event=xp.inside(Path(rec['inputs']['event']['file']),root)
     if not event.is_file() or xp.sha(event)!=rec['inputs']['event']['sha256']:
-        raise ValueError('Source event used by step 34 has changed')
+        raise ValueError('Source event used by step 05 has changed')
     meta=fp.metadata(source,cfg['obsid'],cfg['target'],event)
     s=settings(cfg);gs=fp.ghostscript();qdp=fp.qdp_executable();py=python_with_xspec(cfg)
     stem=source.name.removesuffix('_spec.pi')
     if not re.fullmatch(r'xa'+re.escape(cfg['obsid'])+r'xtd_p\d+_src',stem):
-        raise ValueError('Unexpected step-34 spectrum basename')
+        raise ValueError('Unexpected step-05 spectrum basename')
     return locals()
 
 
 def fit(root,obs,wf,dest,cfg,execute,result):
     from . import xtend_pipeline as xp
-    from . import reprocess as rp
+    from ..resolve import reprocess as rp
     p=plan(root,obs,wf,cfg);prefix=p['stem'];paths=p['paths']
     result.update(inputs={k:{'file':str(v),'sha256':xp.sha(v)} for k,v in paths.items()},
                   model=p['s']['model'],energy_keV=p['s']['energy_keV'],

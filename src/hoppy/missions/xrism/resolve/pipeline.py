@@ -1,4 +1,4 @@
-"""Flat, recorded 3C273 workflow. Legacy commands remain available."""
+"""Recorded Resolve workflow. Legacy commands remain available."""
 import argparse
 from pathlib import Path
 import os
@@ -9,6 +9,7 @@ import numpy as np
 from astropy.io import fits
 from astropy.coordinates import SkyCoord
 from hoppy.execution import workflow as w
+from hoppy.config.project import observation_archive
 from . import reprocess,screen_diagnostics_multi,screen_events,science_products as sp
 
 
@@ -17,7 +18,7 @@ def position(root, response):
     if ra is not None and dec is not None:
         return float(ra), float(dec), 'Explicit ICRS values in pipeline_vela.yaml'
     obsid = '201131010'
-    archive = root/'archive/xrism'/obsid
+    archive = observation_archive(root, obsid)
     for path in sorted(archive.rglob('*p0px1000_cl.evt*')) + sorted(archive.rglob('*p0px1000_uf.evt*')):
         with fits.open(path) as hdus:
             hdr = hdus[0].header.copy()
@@ -32,7 +33,7 @@ def position(root, response):
                 except (TypeError, ValueError, KeyError):
                     continue
                 if 134 < ra < 137 and -42 < dec < -39:
-                    return ra, dec, f'{path.relative_to(root)} EVENTS/PRIMARY {pair}'
+                    return ra, dec, f'{path} EVENTS/PRIMARY {pair}'
     coord = SkyCoord.from_name('Vela X-1').icrs
     return float(coord.ra.deg), float(coord.dec.deg), 'CDS Sesame: Vela X-1 (ICRS)'
 
@@ -45,7 +46,8 @@ def config(path):
         r.update(source_ra_deg=ra,source_dec_deg=dec,position_reference=ref)
     # Reuse existing scientific recipe validation without legacy directory names.
     sp.validate_config({**cfg,'run_id':'flat','selection_id':'flat'})
-    if cfg.get('target') != {'201131010':'Vela X-1','000145000':'3C273'}.get(cfg['obsid']):raise ValueError('Target / ObsID mismatch')
+    known={'201131010':'Vela X-1','000145000':'3C273','300057020':'Vela X-1'}
+    if cfg.get('target') != known.get(cfg['obsid']):raise ValueError('Target / ObsID mismatch')
     if cfg.get('psp_policy')!='evaluate_only':raise ValueError('PSP application requires a separately reviewed recipe')
     return cfg
 
@@ -124,7 +126,11 @@ def dispatch(root,obs,wf,cfg,num,dest,execute):
         python=probe(cfg['fit'])
         if execute:return run_fit(dest,obs/dependencies['05'],cfg,python)
         print('07 fit: PyXspec available; input responses verified.');return
-    ctx,rep=context(root,obs,wf);reference=root/'scripts'/('vela_reference' if cfg['obsid']=='201131010' else '3c273_reference')
+    ctx,rep=context(root,obs,wf)
+    default_ref={'201131010':'vela_reference','000145000':'3c273_reference',
+                 '300057020':'300057020_reference'}[cfg['obsid']]
+    reference=root/'scripts'/cfg.get('reference_dir',default_ref)
+    if root not in reference.resolve().parents:raise ValueError('Reference directory escapes project')
     if num=='05b':
         from .resolve_nxb import extract
         return extract(root,dest,ctx,cfg,obs/dependencies['04']/'output/hp.pi',execute)
@@ -150,6 +156,7 @@ def dispatch(root,obs,wf,cfg,num,dest,execute):
 def run_step(root,obs,wf,cfg,num,execute):
     dest=w.allocate(obs,num)
     if not execute:return dispatch(root,obs,wf,cfg,num,dest,False)
+    (root/'analysis/xrism'/cfg['obsid']/'resolve').mkdir(parents=True,exist_ok=True)
     deps={k:w.adopted(wf,k)['directory'] for k in w.DEPS[num]}
     attempt={'step':num,'directory':dest.name,'status':'running','started_at':w.now(),'dependencies':deps}
     wf['attempts'].append(attempt);wf['updated_at']=w.now();w.save(obs/'workflow.yaml',wf);w.render(root)
@@ -166,6 +173,7 @@ def run_step(root,obs,wf,cfg,num,execute):
     finally:
         for sub in ('output','logs','pfiles','work'):(dest/sub).mkdir(parents=True,exist_ok=True)
         state=w.read(dest/'step.yaml') if (dest/'step.yaml').exists() else {}
+        state.update(w.observation_metadata(root,cfg['obsid'],'RESOLVE'))
         state.update(schema_version=2,obsid=cfg['obsid'],target=cfg['target'],step=num,directory=dest.name,
             dependencies=deps,started_at=attempt['started_at'],finished_at=w.now(),science_validation='pending',
             status=('interrupted' if isinstance(error,KeyboardInterrupt) else 'failed') if error else 'complete')
@@ -187,13 +195,13 @@ def run_step(root,obs,wf,cfg,num,execute):
 
 
 def reset(root,cfg,execute):
-    obs=root/'process/xrism'/cfg['obsid']
+    obs=root/'process/xrism'/cfg['obsid']/'resolve'
     # Complete 01 dry-run first, including archive integrity and indexed RMF files.
     wf=w.fresh(cfg['obsid'],cfg['target'])
     dispatch(root,obs,wf,cfg,'01',w.allocate(obs,'01'),False)
     print('Reset target ONLY:',obs)
     if not execute:print('No deletion. Use --reset --execute to remove this ObsID process tree.');return
-    if obs.is_symlink() or obs.resolve()!=root/'process/xrism'/cfg['obsid']:raise ValueError('Reset target must be a real observation directory')
+    if obs.is_symlink() or obs.resolve()!=root/'process/xrism'/cfg['obsid']/'resolve':raise ValueError('Reset target must be a real observation directory')
     if obs.exists():shutil.rmtree(obs)
     obs.mkdir(parents=True);w.save(obs/'workflow.yaml',wf);w.render(root)
     print('Reset complete. Archive and other ObsIDs preserved.')
@@ -206,9 +214,14 @@ def main(argv=None):
     mode=p.add_mutually_exclusive_group();mode.add_argument('--execute',action='store_true');mode.add_argument('--dry-run',action='store_true')
     args=p.parse_args(argv);root=args.project_root.expanduser().resolve();cfg=config(args.config)
     if not root.is_dir():raise FileNotFoundError(root)
-    obs=root/'process/xrism'/cfg['obsid']
+    obs=root/'process/xrism'/cfg['obsid']/'resolve'
     with w.lock(root):
         if args.refresh:w.render(root);print(root/'process/index.html');return 0
+        from hoppy.missions.xrism.register import ensure_observation
+        prepared=ensure_observation(root,cfg['obsid'],scope='all',dry_run=not args.execute)
+        if prepared.get('status')=='planned':
+            print('Observation archive preparation planned; run --execute to acquire/register before processing.')
+            return 0
         if args.reset:reset(root,cfg,args.execute);return 0
         wf=w.read(obs/'workflow.yaml') if (obs/'workflow.yaml').exists() else w.fresh(cfg['obsid'],cfg['target'])
         if args.execute:obs.mkdir(parents=True,exist_ok=True)

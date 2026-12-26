@@ -109,13 +109,13 @@ class Step:
 
 
 def make_html(path,state):
-    rows=''.join('<tr><td>'+html.escape(str(k))+'</td><td>'+html.escape(str(v))+'</td></tr>' for k,v in state.items() if k not in ('commands','products'))
+    rows=''.join('<tr><td>'+html.escape(str(k))+'</td><td>'+html.escape(str(v))+'</td></tr>' for k,v in state.items() if k not in ('commands','products','science_validation'))
     links=''.join(f'<li><a href="{html.escape(p.relative_to(path).as_posix(),quote=True)}">{html.escape(p.relative_to(path).as_posix())}</a></li>'
                   for p in sorted(path.rglob('*')) if p.is_file() and not p.is_symlink() and p.name!='index.html')
     imgs=''.join(f'<img style="max-width:100%" src="{p.relative_to(path).as_posix()}">' for p in sorted((path/'output').glob('*.png')))
     (path/'index.html').write_text('<!doctype html><meta charset="utf-8"><title>HOPPY products</title>'
       '<style>body{font-family:sans-serif;margin:2em}td{border:1px solid #ccc;padding:.4em;overflow-wrap:anywhere}table{border-collapse:collapse}</style>'
-      '<h1>'+path.parent.name+'</h1><p>Scientific validation pending. Counts/response previews; no background subtraction or spectral fit.</p><table>'+rows+'</table>'+imgs+'<ul>'+links+'</ul>')
+      '<h1>'+path.parent.name+'</h1><p>Counts/response previews; no background subtraction or spectral fit.</p><table>'+rows+'</table>'+imgs+'<ul>'+links+'</ul>')
 
 
 def in_gti(times,gti):
@@ -380,8 +380,9 @@ def quality(run,tag,ctx,cfg,tools,dirs,reference,destination=None,reprocess_dir=
             if matches:record['local_log_flags'].append({'file':f.name,'lines':matches[-80:]})
         rc=cfg['response'];_,record['branching_ratio_review']=weight_summary(ctx['all_data'],rc['weight_emin_keV'],rc['weight_emax_keV'],rc['exclude_ls_from_weights'])
         if destination:
-            from .pipeline_plots import gain_plots
+            from .pipeline_plots import gain_plots,pixel_rate_maps
             record['local_gain'] = gain_plots(reprocess_dir/'output', st.path/'output', ctx['header'])
+            record['pixel_rates'] = pixel_rate_maps(st.path/'output',ctx)
         save(st.path/'output/quality_review.yaml',record)
         files=sorted((reprocess_dir/'output').glob('*p0px5000_cl.evt*'))
         if len(files)==1:
@@ -403,7 +404,7 @@ def quality(run,tag,ctx,cfg,tools,dirs,reference,destination=None,reprocess_dir=
 
 
 def validate_config(cfg):
-    if cfg.get('schema_version')!=1 or cfg.get('obsid') not in ('000145000','201131010'):raise ValueError('This recipe targets 3C273 000145000')
+    if cfg.get('schema_version')!=1 or cfg.get('obsid') not in ('000145000','201131010','300057020'):raise ValueError('Unsupported Resolve recipe or ObsID')
     ident(cfg['run_id']);ident(cfg['selection_id'])
     lc=cfg['lightcurve'];r=cfg['response']
     if not (0<lc['bin_seconds'] and np.isfinite(lc['bin_seconds']) and 0<lc['plot_min_fracexp']<=1):raise ValueError('Bad LC settings')
@@ -416,7 +417,7 @@ def validate_config(cfg):
 
 
 def prepare(root,cfg):
-    run=inside(root/'process/xrism'/cfg['obsid']/'runs'/cfg['run_id'],root)
+    run=inside(root/'process/xrism'/cfg['obsid']/'resolve/runs'/cfg['run_id'],root)
     sel=inside(run/'02_screen/selections'/cfg['selection_id'],root)
     state=read(sel/'step.yaml')
     if state.get('status')!='complete' or state.get('obsid')!=cfg['obsid'] or state.get('source_run_id')!=cfg['run_id'] or state.get('input_hashes_unchanged') is not True:raise ValueError('Selection is not verified complete')

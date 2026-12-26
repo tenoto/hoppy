@@ -136,7 +136,7 @@ def fetch_file(row, destination, endpoint=ENDPOINT, timeout=60, retries=3):
 
 
 def download(obsid, root, scope='resolve', dry_run=False, timeout=60, retries=3,
-             endpoint=ENDPOINT, emit=print):
+             endpoint=ENDPOINT, emit=print, metadata_root=None):
     if retries < 1 or timeout <= 0:
         raise ValueError('retries and timeout must be positive')
     rows = inventory(obsid, scope, timeout, endpoint)
@@ -147,9 +147,11 @@ def download(obsid, root, scope='resolve', dry_run=False, timeout=60, retries=3,
         emit(f"  {row['size']:>12}  {row['path']}")
     if dry_run:
         return dict(status='planned', files=len(rows), bytes=total, destination=str(destination))
+    if metadata_root is None:
+        raise ValueError('metadata_root (project directory) is required to keep records outside the archive')
     destination.mkdir(parents=True, exist_ok=True)
-    meta = destination / '.hoppy'
-    meta.mkdir(exist_ok=True)
+    meta = Path(metadata_root).expanduser().resolve() / 'records/xrism' / obsid
+    meta.mkdir(parents=True,exist_ok=True)
     # Advisory OS lock is released even on interruption; macOS/Linux supported.
     import fcntl
     with open(meta / 'download.lock', 'a') as lock:

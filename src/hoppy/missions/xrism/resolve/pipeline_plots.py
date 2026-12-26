@@ -102,3 +102,29 @@ def gain_plots(source,out,header):
        'sampling':'Shading uses TIME +/- TELAPSE/2; approximate only. Unsampled spans do not imply invalid gain.',
        'files':records}
     save(out/'gain_time.yaml',result);return result
+
+
+def pixel_rate_maps(out,ctx):
+    """Rates by PIXEL ID; grid order is numeric, not detector geometry."""
+    plt=pyplot()
+    exposure=duration(ctx['gti'])
+    if not np.isfinite(exposure) or exposure<=0:raise ValueError('Invalid selected GTI duration')
+    values={}
+    fig,axes=plt.subplots(1,2,figsize=(13,6),constrained_layout=True)
+    for ax,(label,key) in zip(axes,(('All grades','all_data'),('Hp','hp_data'))):
+        counts=np.bincount(np.asarray(ctx[key]['PIXEL'],dtype=int),minlength=36)[:36]
+        rates=counts/exposure
+        values[key]={'counts':counts.tolist(),'rates_cts_s':rates.tolist()}
+        image=ax.imshow(rates.reshape(6,6),origin='upper',cmap='viridis')
+        for pixel,rate in enumerate(rates):
+            y,x=divmod(pixel,6)
+            ax.text(x,y,f'{pixel}\n{rate:.2f}',ha='center',va='center',fontsize=7,
+                    color='white' if rate < (np.nanmax(rates)+np.nanmin(rates))/2 else 'black')
+        ax.set(title=label,xlabel='PIXEL ID modulo 6',ylabel='PIXEL ID // 6',xticks=range(6),yticks=range(6))
+        fig.colorbar(image,ax=ax,label='Selected events / GTI second (count/s)')
+    fig.suptitle('Resolve rates by PIXEL ID (numeric grid; not physical detector layout)')
+    for ext in ('png','pdf'):fig.savefig(out/f'pixel_rate_map.{ext}',dpi=160)
+    plt.close(fig)
+    save(out/'pixel_rate_map.yaml',{'gti_seconds':float(exposure),'pixel_order':'row-major PIXEL ID 0..35, not physical detector geometry',**values})
+    return {'gti_seconds':float(exposure),'max_all_cts_s':float(max(values['all_data']['rates_cts_s'])),
+            'max_hp_cts_s':float(max(values['hp_data']['rates_cts_s']))}

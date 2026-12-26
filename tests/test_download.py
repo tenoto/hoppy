@@ -54,9 +54,10 @@ class TestDownload(unittest.TestCase):
             self.assertEqual(list(Path(tmp).iterdir()), [])
     def test_download_resume_and_corruption(self):
         with tempfile.TemporaryDirectory() as tmp:
-            kwargs = dict(endpoint=self.endpoint, emit=lambda _: None)
+            kwargs = dict(endpoint=self.endpoint, emit=lambda _: None, metadata_root=tmp)
             first = download('201131010', tmp, **kwargs)
             self.assertEqual(first['status'], 'complete')
+            self.assertFalse((Path(tmp)/'xrism/201131010/.hoppy').exists())
             with patch('hoppy.missions.xrism.archive.fetch_file', side_effect=AssertionError('must skip')):
                 second = download('201131010', tmp, **kwargs)
             self.assertTrue(all(r['action'] == 'verified_existing' for r in second['files']))
@@ -64,7 +65,7 @@ class TestDownload(unittest.TestCase):
             path.write_bytes(b'corrupted')
             with self.assertRaises(RuntimeError): download('201131010', tmp, **kwargs)
             self.assertEqual(path.read_bytes(), b'corrupted')
-            state = yaml.safe_load((path.parent.parent/'.hoppy/download.yaml').read_text())
+            state = yaml.safe_load((Path(tmp)/'records/xrism/201131010/download.yaml').read_text())
             self.assertEqual(state['status'], 'failed')
     def test_failure_then_resume(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,8 +75,8 @@ class TestDownload(unittest.TestCase):
                 return original(row, *args, **kwargs)
             with patch('hoppy.missions.xrism.archive.fetch_file', side_effect=fail):
                 with self.assertRaises(RuntimeError):
-                    download('201131010', tmp, endpoint=self.endpoint, emit=lambda _:None)
-            result = download('201131010', tmp, endpoint=self.endpoint, emit=lambda _:None)
+                    download('201131010', tmp, endpoint=self.endpoint, emit=lambda _:None,metadata_root=tmp)
+            result = download('201131010', tmp, endpoint=self.endpoint, emit=lambda _:None,metadata_root=tmp)
             self.assertEqual(result['files'][0]['action'], 'verified_existing')
             self.assertEqual(result['files'][1]['action'], 'downloaded')
     def test_changed_etag_rejected(self):

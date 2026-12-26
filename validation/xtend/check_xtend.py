@@ -23,18 +23,14 @@ def load(name,path):
     spec=importlib.util.spec_from_file_location(name,path);m=importlib.util.module_from_spec(spec)
     sys.modules[name]=m;spec.loader.exec_module(m);return m
 
-# Isolate imports from the user's installed HOPPY and build a tiny package tree.
-for name in ('hoppy','hoppy.execution','hoppy.missions','hoppy.missions.xrism'):
-    m=types.ModuleType(name);m.__path__=[];sys.modules[name]=m
-w=load('hoppy.execution.workflow',HERE/'test_fixtures/workflow.py')
-dr=load('hoppy.missions.xrism.xtend_regions',SOURCE/'xtend_regions.py')
-x=load('hoppy.missions.xrism.xtend_pipeline',SOURCE/'xtend_pipeline.py')
-ab=load('hoppy.missions.xrism.xtend_auto_bounds',SOURCE/'xtend_auto_bounds.py')
-xe=load('hoppy.missions.xrism.xtend_extract',SOURCE/'xtend_extract.py')
-xr=load('hoppy.missions.xrism.xtend_response',SOURCE/'xtend_response.py')
-xfp=load('hoppy.missions.xrism.xtend_fit_plot',SOURCE/'xtend_fit_plot.py')
-xf=load('hoppy.missions.xrism.xtend_fit',SOURCE/'xtend_fit.py')
-xq=load('hoppy.missions.xrism.xtend_qlcheck',SOURCE/'xtend_qlcheck.py')
+# Exercise the installed package layout and shared workflow implementation.
+from hoppy.execution import workflow as w
+from hoppy.missions.xrism.xtend import (
+    xtend_regions as dr, xtend_pipeline as x, xtend_auto_bounds as ab,
+    xtend_extract as xe, xtend_response as xr, xtend_fit_plot as xfp,
+    xtend_fit as xf, xtend_qlcheck as xq,
+)
+SOURCE=SOURCE/'xtend'
 
 CFG={'obsid':'000145000','target':'3C273','source':{'ra_deg':187.27791594,'dec_deg':2.05238823,
      'radius_arcmin':1.4,'background_radius_arcmin':2.,'background_offset_arcmin':6.},'image_pi':[83,1665],'image_bin':4}
@@ -54,21 +50,24 @@ def events(path,obsid='000145000'):
     fits.HDUList([fits.PrimaryHDU(),ev,g]).writeto(path)
 
 class Tests(unittest.TestCase):
-    def setUp(self):self.t=tempfile.TemporaryDirectory();self.root=Path(self.t.name)
+    def setUp(self):
+        self.t=tempfile.TemporaryDirectory();self.root=Path(self.t.name)
+        w.save(self.root/'user_config.yaml',{'schema_version':1,'paths':{'archive':'archive','process':'process','analysis':'analysis'}})
     def tearDown(self):self.t.cleanup()
     def test_config_and_overlap(self):
-        p=self.root/'config.yaml';w.save(p,CFG);self.assertEqual(x.read_config(p)['obsid'],'000145000')
+        p=self.root/'xtend_test_config.yaml';w.save(p,CFG);self.assertEqual(x.read_config(p)['obsid'],'000145000')
         c=copy.deepcopy(CFG);c['region']={'background_offset_arcmin':1};w.save(p,c)
         with self.assertRaises(ValueError):x.read_config(p)
     def test_archive_manifest_corruption_and_traversal(self):
-        s=self.root/'archive';(s/'.hoppy').mkdir(parents=True);(s/'xtend/event_uf').mkdir(parents=True);(s/'auxil').mkdir()
+        s=self.root/'archive';(s/'xtend/event_uf').mkdir(parents=True);(s/'auxil').mkdir()
+        manifest=self.root/'records/xrism/000145000/download.yaml';manifest.parent.mkdir(parents=True)
         p=s/'xtend/event_uf/xa000145000xtd_p0_uf.evt';p.write_bytes(b'fixture')
         m={'status':'complete','obsid':'000145000','files':[{'path':str(p.relative_to(s)),'status':'complete','size':7,'sha256':x.sha(p)}]}
-        w.save(s/'.hoppy/download.yaml',m);self.assertEqual(x.check_archive(s,'000145000')['files'],1)
+        w.save(manifest,m);self.assertEqual(x.check_archive(s,'000145000',manifest)['files'],1)
         p.write_bytes(b'corrupt')
-        with self.assertRaises(ValueError):x.check_archive(s,'000145000')
-        m['files'][0]['path']='../escape';w.save(s/'.hoppy/download.yaml',m)
-        with self.assertRaises(ValueError):x.check_archive(s,'000145000')
+        with self.assertRaises(ValueError):x.check_archive(s,'000145000',manifest)
+        m['files'][0]['path']='../escape';w.save(manifest,m)
+        with self.assertRaises(ValueError):x.check_archive(s,'000145000',manifest)
     def test_event_validation(self):
         p=self.root/'test.evt';events(p);self.assertEqual(x.event_info(p,'000145000')['events'],2)
         with self.assertRaises(ValueError):x.event_info(p,'201131010')
@@ -89,27 +88,27 @@ class Tests(unittest.TestCase):
         fits.PrimaryHDU(np.zeros((4,4))).writeto(self.root/'blank.img')
         with self.assertRaises(ValueError):x.image_data(self.root/'blank.img')
     def test_collision_and_stale_dependency(self):
-        a=x.allocate(self.root,'30');a.mkdir();self.assertNotEqual(x.allocate(self.root,'30'),a)
-        wf=w.fresh('000145000','3C273');wf['adopted']={'30':{'directory':'new','dependencies':{}},'31':{'directory':'image','dependencies':{'30':'old'}}}
-        with self.assertRaises(ValueError):w.adopted(wf,'31')
+        a=x.allocate(self.root,'01');a.mkdir();self.assertNotEqual(x.allocate(self.root,'01'),a)
+        wf=w.fresh('000145000','3C273');wf['adopted']={'01':{'directory':'new','dependencies':{}},'02':{'directory':'image','dependencies':{'01':'old'}}}
+        with self.assertRaises(ValueError):w.adopted(wf,'02')
     def test_success_and_failure_records_preserve_resolve(self):
-        obs=self.root/'process/xrism/000145000';obs.mkdir(parents=True)
-        wf=w.fresh('000145000','3C273');wf['adopted']['01']={'directory':'existing_resolve','dependencies':{}}
-        w.save(obs/'workflow.yaml',wf)
+        obs=self.root/'process/xrism/000145000/xtend';obs.mkdir(parents=True)
+        wf=w.fresh('000145000','3C273','XTEND');(obs.parent/'resolve').mkdir()
+        (obs.parent/'resolve/legacy.txt').write_text('unchanged')
         def fake(root,dest,cfg,execute,result):
             (dest/'output').mkdir();(dest/'output/test.txt').write_text('ok');result['validated']=True
-        with patch.object(x,'reprocess',side_effect=fake),redirect_stdout(io.StringIO()):x.run(self.root,CFG,'30',True)
+        with patch.object(x,'reprocess',side_effect=fake),redirect_stdout(io.StringIO()):x.run(self.root,CFG,'01',True)
         state=w.read(obs/'workflow.yaml');adopted=copy.deepcopy(state['adopted'])
-        step=obs/adopted['30']['directory'];self.assertEqual(len(list(step.glob('*.yaml'))),3)
-        self.assertEqual(state['adopted']['01'],wf['adopted']['01'])
+        step=obs/adopted['01']['directory'];self.assertEqual(len(list(step.glob('*.yaml'))),3)
+        self.assertEqual((obs.parent/'resolve/legacy.txt').read_text(),'unchanged')
         with patch.object(x,'reprocess',side_effect=RuntimeError('test failure')):
-            with self.assertRaises(RuntimeError):x.run(self.root,CFG,'30',True)
+            with self.assertRaises(RuntimeError):x.run(self.root,CFG,'01',True)
         state=w.read(obs/'workflow.yaml');self.assertEqual(state['adopted'],adopted);self.assertEqual(state['attempts'][-1]['status'],'failed')
     def test_v1_region_input_rejected(self):
-        img=self.root/'31';img.mkdir()
+        img=self.root/'02';img.mkdir()
         w.save(img/'results.yaml',{'images':[{'file':'old_sky.img'}]})
         with patch.object(x,'dependency',return_value=img):
-            with self.assertRaisesRegex(ValueError,'Rerun 31'):x.regions(self.root,{},self.root,CFG,False,{})
+            with self.assertRaisesRegex(ValueError,'Rerun 02'):x.regions(self.root,{},self.root,CFG,False,{})
 
     def fixture_det(self):
         rng=np.random.default_rng(42);n=5000
@@ -191,14 +190,14 @@ class Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Excluded DET rectangle'):dr.options(c)
 
     def test_region_execution_candidate_only_and_three_yaml(self):
-        evt,sky=self.fixture_det();rep=self.root/'30';(rep/'output').mkdir(parents=True)
+        evt,sky=self.fixture_det();rep=self.root/'01';(rep/'output').mkdir(parents=True)
         target=rep/'output'/evt.name;shutil.copy2(evt,target)
-        img=self.root/'31';(img/'output').mkdir(parents=True);shutil.copy2(sky,img/'output/a_sky.img')
+        img=self.root/'02';(img/'output').mkdir(parents=True);shutil.copy2(sky,img/'output/a_sky.img')
         dr.write_det_image(target,img/'output/a_det.img',[83,1665],4)
         w.save(img/'results.yaml',{'images':[{'file':'a_sky.img','det_file':'a_det.img','input':str(target),
             'input_sha256':x.sha(target),'event_info':{'keywords':{'DATAMODE':'WINDOW2'}}}]})
-        dest=self.root/'32';(dest/'output').mkdir(parents=True);result={}
-        def dep(obs,wf,n):return img if n=='31' else rep
+        dest=self.root/'03';(dest/'output').mkdir(parents=True);result={}
+        def dep(obs,wf,n):return img if n=='02' else rep
         with patch.object(x,'dependency',side_effect=dep),redirect_stdout(io.StringIO()):x.regions(self.root,{},dest,CFG,True,result)
         self.assertFalse(result['approved_for_extraction']);self.assertEqual(len(list((dest/'output').glob('*.reg'))),3)
         self.assertEqual(result['images'][0]['boundary_status'],'UNVERIFIED')
@@ -207,25 +206,25 @@ class Tests(unittest.TestCase):
         self.assertEqual(w.read(dest/'results.yaml')['images'][0]['regions'][0]['name'],'src_candidate')
 
     def test_dryrun_creates_no_steps(self):
-        with patch.object(x,'reprocess'),redirect_stdout(io.StringIO()):x.run(self.root,CFG,'30',False)
+        with patch.object(x,'reprocess'),redirect_stdout(io.StringIO()):x.run(self.root,CFG,'01',False)
         self.assertFalse((self.root/'process').exists())
 
     def fixture_step33(self):
-        obs=self.root/'process/xrism/000145000';obs.mkdir(parents=True)
-        wf=w.fresh('000145000','3C273')
-        for num,deps in [('30',{}),('31',{'30':'30_data'}),
-                         ('32',{'30':'30_data','31':'31_images'})]:
-            name={'30':'30_data','31':'31_images','32':'32_regions'}[num]
+        obs=self.root/'process/xrism/000145000/xtend';obs.mkdir(parents=True)
+        wf=w.fresh('000145000','3C273','XTEND')
+        for num,deps in [('01',{}),('02',{'01':'01_data'}),
+                         ('03',{'01':'01_data','02':'02_images'})]:
+            name={'01':'01_data','02':'02_images','03':'03_regions'}[num]
             directory=obs/name;(directory/'output').mkdir(parents=True)
             w.save(directory/'step.yaml',{'status':'complete','output_hashes':{}})
             wf['adopted'][num]={'directory':name,'dependencies':deps}
         name='xa000145000xtd_p031100010_cl.evt'
-        event=obs/'30_data/output'/name;events(event)
+        event=obs/'01_data/output'/name;events(event)
         config=w.read(HERE.parents[1]/'examples/xrayproj/xtend_3c273.yaml')
         config['extraction']['region_policy']='manual_reviewed'
         selected=dr.propose([734.0246,732.4774],'window',dr.options(config),
                             excluded=config['region']['excluded_det_rectangles_by_file'][name])
-        w.save(obs/'32_regions/results.yaml',{'images':[{'input':str(event),
+        w.save(obs/'03_regions/results.yaml',{'images':[{'input':str(event),
             'input_sha256':x.sha(event),'mode':'window','regions':selected,
             'excluded_det_rectangles':[[680,790,825,920]]}]})
         w.save(obs/'workflow.yaml',wf)
@@ -260,11 +259,11 @@ class Tests(unittest.TestCase):
         cfg['extraction']['excluded_det_rectangles']=[[700,760,700,760]]
         with self.assertRaisesRegex(ValueError,'overlaps an excluded'):xe.plan(self.root,obs,wf,cfg)
         cfg['extraction']['excluded_det_rectangles']=[]
-        evt=obs/'30_data/output/xa000145000xtd_p031100010_cl.evt'
+        evt=obs/'01_data/output/xa000145000xtd_p031100010_cl.evt'
         with fits.open(evt,mode='update') as hd:hd['EVENTS'].data['CCD_ID'][1]=1
-        state=w.read(obs/'32_regions/results.yaml')
+        state=w.read(obs/'03_regions/results.yaml')
         state['images'][0]['input_sha256']=x.sha(evt)
-        w.save(obs/'32_regions/results.yaml',state)
+        w.save(obs/'03_regions/results.yaml',state)
         with self.assertRaisesRegex(ValueError,'CCD_ID differ'):xe.plan(self.root,obs,wf,cfg)
         cfg['extraction']['allow_different_ccd']=True
         self.assertEqual(xe.plan(self.root,obs,wf,cfg)['ccd_counts']['bgd'],{1:1})
@@ -326,9 +325,9 @@ class Tests(unittest.TestCase):
         obs,wf,cfg=self.fixture_step33()
         cfg['extraction'].update(region_policy='auto_badimg',approved_for_extraction=False,
                                  reviewer='',review_note='',source_bounds_det=None,background_bounds_det=None)
-        event=obs/'30_data/output/xa000145000xtd_p031100010_cl.evt'
+        event=obs/'01_data/output/xa000145000xtd_p031100010_cl.evt'
         with self.assertRaisesRegex(FileNotFoundError,'.bimg'):xe.plan(self.root,obs,wf,cfg)
-        bad=obs/'30_data/output/xa000145000xtd_p031100010.bimg'
+        bad=obs/'01_data/output/xa000145000xtd_p031100010.bimg'
         a=np.full((1250,1000),-1,dtype=np.int16)
         a[249:825,689:775]=0
         a[920:1240,689:775]=0
@@ -428,7 +427,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(loc[0][1],loc[1][3])
 
     def test_xtend_fit_checks_adopted_links_and_inputs(self):
-        step=self.root/'process/xrism/000145000/34_xtd_response_fixture'
+        step=self.root/'process/xrism/000145000/xtend/05_xtd_response_fixture'
         out=step/'output';out.mkdir(parents=True)
         prefix='xa000145000xtd_p031100010'
         channels=np.arange(12,dtype=np.int32);energy=channels*.006
@@ -462,10 +461,10 @@ class Tests(unittest.TestCase):
         record={'products':{key:{'file':path.name,'sha256':x.sha(path)} for key,path in products.items()},
                 'inputs':{'event':{'file':str(event),'sha256':x.sha(event)}}}
         w.save(step/'results.yaml',record)
-        ql=step.parent/'35_xtd_qlcheck_fixture';ql.mkdir()
+        ql=step.parent/'06_xtd_qlcheck_fixture';ql.mkdir()
         w.save(ql/'results.yaml',{'science_validation':'manual_review_pending',
                                   'manual_review_required':True,'fit_band_keV':[1.,12.]})
-        with patch.object(x,'dependency',side_effect=lambda obs,wf,num: ql if num=='35' else step),\
+        with patch.object(x,'dependency',side_effect=lambda obs,wf,num: ql if num=='06' else step),\
              patch.object(xf.fp,'ghostscript',return_value='/usr/bin/gs'),\
              patch.object(xf.fp,'qdp_executable',return_value='/usr/bin/qdp'),\
              patch.object(xf,'python_with_xspec',return_value='/usr/bin/python'):
@@ -551,8 +550,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(result['convergence']['status'],'stable_repeat_fit_review_required')
 
     def test_step35_report_is_exploratory_and_read_only_in_dry_run(self):
-        obs=self.root/'process/xrism/000145000'
-        ext=obs/'33_xtd_extract_fixture';rsp=obs/'34_xtd_response_fixture'
+        obs=self.root/'process/xrism/000145000/xtend'
+        ext=obs/'04_xtd_extract_fixture';rsp=obs/'05_xtd_response_fixture'
         for path in (ext,rsp):path.mkdir(parents=True)
         p=dict(ext=ext,rsp=rsp,stem='xa000145000xtd_p031100010',files={},
                ext_result={'region_policy':'auto_badimg'},rsp_result={'pixgtifile':'NONE'},
@@ -563,7 +562,7 @@ class Tests(unittest.TestCase):
                bgd={'meta':{'counts':20469.},'wmap_pixels':222},
                exposure={'positive_pixels':1000,'nonfinite_pixels':0,'max_seconds':100000.},
                difference=.03,ratio=.62,area_ratio=.60)
-        dest=obs/'35_xtd_qlcheck_fixture';result={}
+        dest=obs/'06_xtd_qlcheck_fixture';result={}
         with patch.object(xq,'plan',return_value=p):
             xq.check(self.root,obs,{},dest,CFG,False,result)
             self.assertFalse(dest.exists())
@@ -577,23 +576,23 @@ class Tests(unittest.TestCase):
         self.assertEqual(json.loads(report.with_suffix('.json').read_text())['status'],'automated_checks_passed')
 
     def test_adopting_35_retains_legacy_fit_history_and_requires_35_for_new_fit(self):
-        obs=self.root/'process/xrism/000145000';obs.mkdir(parents=True)
+        obs=self.root/'process/xrism/000145000/xtend';obs.mkdir(parents=True)
         wf=w.fresh('000145000','3C273')
-        for num in ('30','33','34'):
+        for num in ('01','04','05'):
             name=num+'_fixture';(obs/name).mkdir()
             w.save(obs/name/'step.yaml',{'status':'complete','output_hashes':{}})
             wf['adopted'][num]={'directory':name,'dependencies':{}}
-        wf['adopted']['36']={'directory':'36_xtd_fit_old','dependencies':{'34':'34_fixture'}}
-        wf['attempts'].append({'step':'36','directory':'36_xtd_fit_old','status':'complete'})
+        wf['adopted']['07']={'directory':'07_xtd_fit_old','dependencies':{'05':'05_fixture'}}
+        wf['attempts'].append({'step':'07','directory':'07_xtd_fit_old','status':'complete'})
         w.save(obs/'workflow.yaml',wf)
         def qc(root,obs,wf,dest,cfg,execute,result):
             (dest/'output/summary.html').write_text('review pending')
             result['science_validation']='manual_review_pending'
         with patch.object(xq,'check',side_effect=qc),redirect_stdout(io.StringIO()):
-            x.run(self.root,CFG,'35',True)
+            x.run(self.root,CFG,'06',True)
         state=w.read(obs/'workflow.yaml')
-        self.assertIn('35',state['adopted']);self.assertNotIn('36',state['adopted'])
-        self.assertEqual(state['attempts'][0]['directory'],'36_xtd_fit_old')
-        self.assertEqual(x.DEPS['36'],['34','35'])
+        self.assertIn('06',state['adopted']);self.assertNotIn('07',state['adopted'])
+        self.assertEqual(state['attempts'][0]['directory'],'07_xtd_fit_old')
+        self.assertEqual(x.DEPS['07'],['05','06'])
 
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -31,8 +31,16 @@ def check_database(path,column):
         hdus.verify('exception')
 
 def database(root):
-    cache=root/'archive/xrism/nxb/v3'
+    from hoppy.config.project import project_archive
+    cache=project_archive(root)/'xrism/nxb/v3'
     cache.mkdir(parents=True,exist_ok=True)
+    import fcntl
+    with (cache/'.download.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        return _database_locked(cache)
+
+
+def _database_locked(cache):
     links=Links()
     paths=[]
     for ext,column in [('evt','PI'),('ehk','CORTIME')]:

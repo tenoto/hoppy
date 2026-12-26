@@ -1,0 +1,12 @@
+obsid: '300057020'
+science_validation: pending
+official_gain_report:
+  status: not_reviewed
+  file: 300057020_gain_report.pdf
+operation_logs:
+  status: not_reviewed
+  action: Inspect actual operation logs and calibration report before scientific use.
+local_checks:
+  energy_scale_fitted: false
+  anomaly_review: pending
+  bright_source_PSP: Inspect UF rates; evaluate_only.

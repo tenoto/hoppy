@@ -1,6 +1,6 @@
-"""Xtend step 34: RMF, exposure map, point-source ARF, linked PI and QC plot.
+"""Xtend step 05: RMF, exposure map, point-source ARF, linked PI and QC plot.
 
-Uses the step-33 DET source polygon and its unmodified source/background PI.
+Uses the step-04 DET source polygon and its unmodified source/background PI.
 The ARF represents a point source at the configured ICRS position; science
 validation (including pile-up and background) remains the observer's decision.
 """
@@ -54,14 +54,14 @@ def _validate_pha(path, obsid):
 
 def plan(root,obs,wf,cfg):
     from . import xtend_pipeline as xp
-    from . import reprocess as rp
-    rep=xp.dependency(obs,wf,'30'); ext=xp.dependency(obs,wf,'33')
+    from ..resolve import reprocess as rp
+    rep=xp.dependency(obs,wf,'01'); ext=xp.dependency(obs,wf,'04')
     rec=xp.w.read(ext/'results.yaml')
     stem=Path(rec.get('event','')).name.removesuffix('.gz').removesuffix('_cl.evt')
-    if not re.fullmatch(r'xa'+re.escape(cfg['obsid'])+r'xtd_p\d+',stem):raise ValueError('Incorrect adopted step-33 event')
+    if not re.fullmatch(r'xa'+re.escape(cfg['obsid'])+r'xtd_p\d+',stem):raise ValueError('Incorrect adopted step-04 event')
     event=xp.inside(rep/'output'/(stem+'_cl.evt'),rep)
     if not event.is_file() and (rep/'output'/(stem+'_cl.evt.gz')).is_file():event=xp.inside(rep/'output'/(stem+'_cl.evt.gz'),rep)
-    if not event.is_file() or xp.sha(event)!=rec.get('event_sha256'):raise ValueError('Step-33 source event has changed')
+    if not event.is_file() or xp.sha(event)!=rec.get('event_sha256'):raise ValueError('Step-04 source event has changed')
     src=xp.inside(ext/'output'/(stem+'_src.pi'),ext);bgd=xp.inside(ext/'output'/(stem+'_bgd.pi'),ext)
     region=xp.inside(ext/'output'/(stem+'_src_det.reg'),ext)
     if not region.is_file() or not region.read_text().startswith('# DS9 region; XSELECT set image det;'):
@@ -70,12 +70,13 @@ def plan(root,obs,wf,cfg):
     details={k:_validate_pha(p,cfg['obsid']) for k,p in (('src',src),('bgd',bgd))}
     for k,p in (('src',src),('bgd',bgd)):
         if p.name!=rec['products'][k]['spec']['file'] or xp.sha(p)!=rec['products'][k]['spec']['sha256']:
-            raise ValueError(f'Step-33 {k} PI has changed')
+            raise ValueError(f'Step-04 {k} PI has changed')
         details[k]['sha256']=xp.sha(p)
     badimg=ab.find_badimg(root,rep,cfg['obsid'],stem)
     if xp.sha(badimg)!=rec.get('badimg',{}).get('sha256'):
-        raise ValueError('Step-33 bad pixel image has changed')
-    archive=root/'archive/xrism'/cfg['obsid']
+        raise ValueError('Step-04 bad pixel image has changed')
+    from hoppy.config.project import observation_archive
+    archive=observation_archive(root,cfg['obsid'])
     ehk=_unique(archive.glob('auxil/**/xa'+cfg['obsid']+'.ehk*'),'observation EHK')
     if not (ehk.name.endswith('.ehk') or ehk.name.endswith('.ehk.gz')):raise ValueError('Unexpected EHK extension')
     settings=cfg.get('response',{})
@@ -214,7 +215,7 @@ def response(root,obs,wf,dest,cfg,execute,result):
                                         cfg['obsid'],cfg['target'],p['settings'].get('plot_bin_channels',16))
     result['products']={k:{'file':v.name,'sha256':xp.sha(v)} for k,v in
                         [('source_spectrum',linked_src),('background_spectrum',linked_bgd),('rmf',rmf),('arf',arf),('exposure_map',expo)]}
-    (out/'REVIEW.txt').write_text('POINT-source ARF from the step-33 DET region.\n'
+    (out/'REVIEW.txt').write_text('POINT-source ARF from the step-04 DET region.\n'
         'Inspect the region, WMAP, background, pile-up, target coordinates, exposure map, RMF/ARF and logs.\n'
         'The source PI links BACKFILE/RESPFILE/ANCRFILE to the files in this directory.\n'
         'The spectral plot is for quality control; science validation is pending.\n')

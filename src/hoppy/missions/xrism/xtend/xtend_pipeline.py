@@ -1,4 +1,4 @@
-"""Xtend 30--36: extraction, responses, quality review, and fit.
+"""Xtend 01--07: extraction, responses, quality review, and fit.
 
 Region candidates are NOT approved extraction regions. No science extraction
 is run until the user has reviewed window boundaries, pile-up and other sources.
@@ -24,10 +24,11 @@ from astropy.wcs import WCS
 from astropy.coordinates import SkyCoord
 import astropy.units as u
 from hoppy.execution import workflow as w
+from hoppy.config.project import observation_archive, observation_record
 from . import xtend_regions as dr
 
-STEPS = {'30': 'xtd_reprocess', '31': 'xtd_image', '32': 'xtd_region', '33':'xtd_extract', '34':'xtd_response', '35':'xtd_qlcheck', '36':'xtd_fit'}
-DEPS = {'30': [], '31': ['30'], '32': ['30', '31'], '33':['30','31','32'], '34':['30','33'], '35':['30','33','34'], '36':['34','35']}
+STEPS = {'01': 'reprocess', '02': 'image', '03': 'region', '04':'extract', '05':'response', '06':'qlcheck', '07':'fit'}
+DEPS = {'01': [], '02': ['01'], '03': ['01', '02'], '04':['01','02','03'], '05':['01','04'], '06':['01','04','05'], '07':['05','06']}
 
 
 def sha(path):
@@ -61,8 +62,8 @@ def pars(path):
                 if len(r) >= 4 and r[0].strip() and not r[0].lstrip().startswith('#')}
 
 
-def check_archive(source, obsid):
-    m = w.read(source/'.hoppy/download.yaml')
+def check_archive(source, obsid, manifest):
+    m = w.read(manifest)
     if m.get('status') != 'complete' or str(m.get('obsid')) != obsid: raise ValueError('Completed download manifest required')
     rows = m.get('files', [])
     if not rows: raise ValueError('Empty download manifest')
@@ -77,7 +78,7 @@ def check_archive(source, obsid):
     if names != actual: raise ValueError('Archive has missing or untracked files')
     if not list((source/'xtend/event_uf').glob('*_uf.evt*')) or not (source/'auxil').is_dir():
         raise ValueError('Xtend event_uf / auxil missing; download Xtend data first')
-    return {'manifest_sha256': sha(source/'.hoppy/download.yaml'), 'files': len(rows), 'bytes': sum(r['size'] for r in rows)}
+    return {'manifest_sha256': sha(manifest), 'files': len(rows), 'bytes': sum(r['size'] for r in rows)}
 
 
 def event_info(path, obsid):
@@ -168,10 +169,12 @@ def candidates(cfg):
 
 
 def reprocess(root, dest, cfg, execute, result):
-    from . import reprocess as rp
-    source = (root/'archive/xrism'/cfg['obsid']).resolve()
-    with rp.input_lock(source):
-        check = check_archive(source, cfg['obsid'])
+    from ..resolve import reprocess as rp
+    source = observation_archive(root,cfg['obsid'])
+    metadata=observation_record(root,cfg['obsid'])
+    manifest=metadata/'download.yaml'
+    with rp.input_lock(metadata):
+        check = check_archive(source, cfg['obsid'],manifest)
         _, info, par, _ = rp.environment()
         index = Path(os.environ['CALDB'])/'data/xrism/xtend/caldb.indx'
         if not index.is_file(): raise FileNotFoundError(index)
@@ -197,7 +200,7 @@ def reprocess(root, dest, cfg, execute, result):
             command(dest, f'ftverify_{i}', [info['executables']['ftverify'],f'infile={p}','outfile=STDOUT','prstat=yes'],env_for(dest,info),result)
             fp=dest/'pfiles/ftverify.par'
             if not fp.exists() or int(pars(fp).get('numerrs','-1')) != 0: raise RuntimeError('ftverify did not report numerrs=0')
-        result['archive_after'] = check_archive(source,cfg['obsid'])
+        result['archive_after'] = check_archive(source,cfg['obsid'],manifest)
         if result['archive_after'] != check: raise ValueError('Archive changed')
 
 
@@ -211,8 +214,8 @@ def dependency(obs, wf, num):
 
 
 def images(obs, wf, dest, cfg, execute, result):
-    from . import reprocess as rp
-    rep = dependency(obs,wf,'30')
+    from ..resolve import reprocess as rp
+    rep = dependency(obs,wf,'01')
     files = sorted((rep/'output').glob('*xtd_p*_cl.evt*'))
     if not files: raise ValueError('No pointing Xtend events')
     _,info,_,_ = rp.environment()
@@ -240,7 +243,7 @@ def images(obs, wf, dest, cfg, execute, result):
 
 
 def regions(obs,wf,dest,cfg,execute,result):
-    img=dependency(obs,wf,'31'); rep=dependency(obs,wf,'30')
+    img=dependency(obs,wf,'02'); rep=dependency(obs,wf,'01')
     rows=w.read(img/'results.yaml')['images']; settings=dr.options(cfg)
     result.update(region_status='candidates_only',approved_for_extraction=False,
                   settings=settings,references=dr.REFERENCES,images=[],
@@ -248,7 +251,7 @@ def regions(obs,wf,dest,cfg,execute,result):
                           'pile-up / core exclusion','attitude smear and target identity',
                           'background source-free assessment; choose ONE candidate'])
     for row in rows:
-        if 'det_file' not in row:raise ValueError('Step 31 is from v1. Rerun 31 before 32.')
+        if 'det_file' not in row:raise ValueError('Step 02 has old image metadata. Rerun 02 before 03.')
         image=img/'output'/row['file'];det=img/'output'/row['det_file']
         event=inside(rep/'output'/Path(row['input']).name,rep)
         if sha(event)!=row['input_sha256']:raise ValueError('Changed input event file')
@@ -275,19 +278,19 @@ def regions(obs,wf,dest,cfg,execute,result):
         dr.plot_det(det,out,f"{cfg['target']} | {cfg['obsid']} | XRISM/Xtend | {mode}\nCANDIDATES ONLY — window boundary {record['boundary_status']}",regs,bounds,excluded)
         record['overlay']=out.with_suffix('.png').name
     if not any(r.get('regions') for r in result['images']):
-        raise ValueError('No target region proposed. Check source coordinates, local counts and step 31 images.')
+        raise ValueError('No target region proposed. Check source coordinates, local counts and step 02 images.')
     if execute:
         (dest/'output/REVIEW.txt').write_text(
-            'CANDIDATES ONLY. Open *_det.img from step 31 with *_det.reg from step 32.\n'
+            'CANDIDATES ONLY. Open *_det.img from step 02 with *_det.reg from step 03.\n'
             'Never load DET regions on a SKY image. Zero counts do not define window edges.\n'
             'Without bounds_by_file, circles/rectangles are UNCLIPPED and boundary-unverified.\n'
-            'To reproduce the 3C273 paper, use radius 2 arcmin AND verified window clipping.\n'
+            'Check the configured source radius against this observation and verify window clipping.\n'
             'Bounds are a user-verified rectangle, not a bad-pixel/CCD-gap mask.\n'
             'Excluded DET rectangles veto overlapping candidates; visually inferred zones are provisional.\n'
             'Review the peak, window/chip edges, other sources, PSF wings, pile-up and attitude smear.\n'
             'Choose/edit ONE background candidate; do not combine all proposals automatically.\n'
             'Use the same region for extraction and ARF; preserve bad-pixel/exposure corrections.\n'
-            'Step 33 requires reviewed bounds, chosen background, and explicit approval.\n')
+            'Step 04 requires reviewed bounds, chosen background, and explicit approval.\n')
 
 
 def allocate(obs,num):
@@ -298,41 +301,43 @@ def allocate(obs,num):
 
 
 def run(root,cfg,num,execute):
-    obs=inside(root/'process/xrism'/cfg['obsid'],root)
-    wf=w.read(obs/'workflow.yaml') if (obs/'workflow.yaml').exists() else w.fresh(cfg['obsid'],cfg['target'])
+    obs=inside(root/'process/xrism'/cfg['obsid']/'xtend',root)
+    wf=w.read(obs/'workflow.yaml') if (obs/'workflow.yaml').exists() else w.fresh(cfg['obsid'],cfg['target'],'XTEND')
     if wf['obsid']!=cfg['obsid'] or wf['target']!=cfg['target']:raise ValueError('Existing workflow target mismatch')
     deps={k:dependency(obs,wf,k).name for k in DEPS[num]}
     dest=allocate(obs,num); result={'code_sha256':{Path(__file__).name:sha(__file__),Path(dr.__file__).name:sha(dr.__file__)}}
-    if num=='33':
+    if num=='04':
         from . import xtend_extract as xe
         result['code_sha256'][Path(xe.__file__).name]=sha(xe.__file__)
         result['code_sha256'][Path(xe.ab.__file__).name]=sha(xe.ab.__file__)
-    if num=='34':
+    if num=='05':
         from . import xtend_response as xr
         result['code_sha256'][Path(xr.__file__).name]=sha(xr.__file__)
-    if num=='36':
+    if num=='07':
         from . import xtend_fit as xf
         for module in (xf,xf.fp): result['code_sha256'][Path(module.__file__).name]=sha(module.__file__)
         worker=Path(xf.__file__).with_name('xtend_fit_worker.py')
         result['code_sha256'][worker.name]=sha(worker)
-    if num=='35':
+    if num=='06':
         from . import xtend_qlcheck as xq
         result['code_sha256'][Path(xq.__file__).name]=sha(xq.__file__)
     def dispatch():
-        if num=='30': reprocess(root,dest,cfg,execute,result)
-        elif num=='31': images(obs,wf,dest,cfg,execute,result)
-        elif num=='32': regions(obs,wf,dest,cfg,execute,result)
-        elif num=='33': xe.extract(root,obs,wf,dest,cfg,execute,result)
-        elif num=='34': xr.response(root,obs,wf,dest,cfg,execute,result)
-        elif num=='35': xq.check(root,obs,wf,dest,cfg,execute,result)
+        if num=='01': reprocess(root,dest,cfg,execute,result)
+        elif num=='02': images(obs,wf,dest,cfg,execute,result)
+        elif num=='03': regions(obs,wf,dest,cfg,execute,result)
+        elif num=='04': xe.extract(root,obs,wf,dest,cfg,execute,result)
+        elif num=='05': xr.response(root,obs,wf,dest,cfg,execute,result)
+        elif num=='06': xq.check(root,obs,wf,dest,cfg,execute,result)
         else: xf.fit(root,obs,wf,dest,cfg,execute,result)
     if not execute:
         dispatch(); print('Preflight passed; no step created.'); return
+    (root/'analysis/xrism'/cfg['obsid']/'xtend').mkdir(parents=True,exist_ok=True)
     dest.mkdir(parents=True)
     for sub in ('work','pfiles','logs'):(dest/sub).mkdir()
-    if num!='30':(dest/'output').mkdir()
+    if num!='01':(dest/'output').mkdir()
     state={'schema_version':2,'obsid':cfg['obsid'],'target':cfg['target'],'instrument':'XTEND','step':num,'directory':dest.name,
            'dependencies':deps,'started_at':w.now(),'status':'running','science_validation':'pending'}
+    state.update(w.observation_metadata(root,cfg['obsid'],'XTEND'))
     attempt=dict(state);wf['attempts'].append(attempt)
     w.save(dest/'config.yaml',cfg);w.save(dest/'step.yaml',state);w.save(dest/'results.yaml',result)
     w.save(obs/'workflow.yaml',wf);w.render(root)
@@ -342,8 +347,8 @@ def run(root,cfg,num,execute):
         if not state['output_hashes']:raise ValueError('No outputs')
         state['status']='complete'
         wf['adopted'][num]={'directory':dest.name,'dependencies':deps}
-        if num=='35' and '35' not in wf['adopted'].get('36',{}).get('dependencies',{}):
-            old=wf['adopted'].pop('36',None)
+        if num=='06' and '06' not in wf['adopted'].get('07',{}).get('dependencies',{}):
+            old=wf['adopted'].pop('07',None)
             if old:result['superseded_legacy_fit_directory']=old['directory']
     except BaseException as e:
         state.update(status='interrupted' if isinstance(e,KeyboardInterrupt) else 'failed',error=str(e) or type(e).__name__)
@@ -363,12 +368,17 @@ def main(argv=None):
     a=p.parse_args(argv);root=a.project_root.expanduser().resolve();cfg=read_config(a.config)
     if not root.is_dir():raise FileNotFoundError(root)
     with w.lock(root):
+        from hoppy.missions.xrism.register import ensure_observation
+        prepared=ensure_observation(root,cfg['obsid'],scope='all',dry_run=not a.execute)
+        if prepared.get('status')=='planned':
+            print('Observation archive preparation planned; run --execute to acquire/register before processing.')
+            return 0
         if a.step=='prepare' and not a.execute:
-            run(root,cfg,'30',False)
+            run(root,cfg,'01',False)
             if not shutil.which('xselect'):raise RuntimeError('xselect missing')
             import matplotlib
-            print('31/32 inputs will be validated after 30 completes.');return 0
-        for num in (('30','31','32') if a.step=='prepare' else [a.step]):run(root,cfg,num,a.execute)
+            print('02/03 inputs will be validated after 01 completes.');return 0
+        for num in (('01','02','03') if a.step=='prepare' else [a.step]):run(root,cfg,num,a.execute)
     return 0
 
 if __name__=='__main__':

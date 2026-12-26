@@ -142,8 +142,8 @@ def report(dest, state, comparison):
                     for k in comparison.get('input',{}).get('energy_bands_keV',{}))
     (dest/'index.html').write_text('<!doctype html><meta charset="utf-8"><title>Resolve screening candidates</title>'
         '<style>body{font-family:sans-serif;margin:2em}td,th{border:1px solid #ccc;padding:.4em}table{border-collapse:collapse}</style>'
-        '<h1>02_screen: screening candidates</h1><p>Scientific review pending. PSP GTI evaluated, NOT applied. Original GTI/exposure retained.</p>'
-        '<pre>'+html.escape(yaml.safe_dump(state,allow_unicode=True,sort_keys=False))+'</pre>'
+        '<h1>02_screen: screening candidates</h1><p>PSP GTI evaluated, not applied. Original GTI/exposure retained.</p>'
+        '<pre>'+html.escape(yaml.safe_dump({k:v for k,v in state.items() if k!='science_validation'},allow_unicode=True,sort_keys=False))+'</pre>'
         '<table><tr><th>Selection</th><th>All grades</th><th>Hp</th><th>Removed vs input (%)</th></tr>'+''.join(rows)+'</table>'
         '<h2>Energy band counts (half-open bands)</h2><table><tr><th>keV</th>'+''.join('<th>'+html.escape(k)+'</th>' for k in comparison)+'</tr>'+bands+'</table>'
         '<h2>Files</h2><ul>'+links+'</ul>')
@@ -165,8 +165,8 @@ def main(argv=None):
     for value in (args.run_id,args.diagnostic_id):
         if not re.fullmatch(r'[A-Za-z0-9_-]+',value):parser.error('Invalid run/diagnostic ID')
     root=args.project_root.expanduser().resolve()
-    run=root/'process/xrism'/args.obsid/'runs'/args.run_id
-    if args.flat: run=root/'process/xrism'/args.obsid
+    run=root/'process/xrism'/args.obsid/'resolve/runs'/args.run_id
+    if args.flat: run=root/'process/xrism'/args.obsid/'resolve'
     before=run/args.run_id if args.flat else run/'01_reprocess'
     diag=run/args.diagnostic_id if args.flat else run/'02_screen/diagnostics'/args.diagnostic_id
     if root not in diag.resolve().parents:raise ValueError('Path escapes project')

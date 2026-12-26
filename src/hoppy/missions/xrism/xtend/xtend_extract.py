@@ -1,4 +1,4 @@
-"""Xtend step 33: reviewed DET regions -> separate source/background LC and PHA.
+"""Xtend step 04: reviewed DET regions -> separate source/background LC and PHA.
 
 No extraction is attempted until chip/window rectangles and a candidate choice are
 explicitly reviewed. Rectangles are supplied by an observer, never inferred from
@@ -68,7 +68,7 @@ def plan(root, obs, wf, cfg):
         raise ValueError('Configure extraction in xtend_3c273_extract_v12.yaml')
     auto=e.get('region_policy')=='auto_badimg'
     if not auto and e.get('approved_for_extraction') is not True:
-        raise ValueError('Manual step 33 requires reviewed bounds and approved_for_extraction: true')
+        raise ValueError('Manual step 04 requires reviewed bounds and approved_for_extraction: true')
     if not auto and (not isinstance(e.get('reviewer'), str) or not e['reviewer'].strip()):
         raise ValueError('Record the region reviewer')
     if not auto and (not isinstance(e.get('review_note'), str) or not e['review_note'].strip()):
@@ -77,8 +77,8 @@ def plan(root, obs, wf, cfg):
     if not isinstance(event_name, str) or Path(event_name).name != event_name:
         raise ValueError('event_file must be an exact event basename')
     stem = _stem(event_name)
-    rep = xp.dependency(obs, wf, '30')
-    region_step = xp.dependency(obs, wf, '32')
+    rep = xp.dependency(obs, wf, '01')
+    region_step = xp.dependency(obs, wf, '03')
     event = xp.inside(rep/'output'/event_name, rep)
     if not event.is_file(): raise FileNotFoundError(event)
     input_info = xp.event_info(event, cfg['obsid'])
@@ -95,7 +95,7 @@ def plan(root, obs, wf, cfg):
         raise ValueError('Select source and one background candidate by name')
     rows = {r['name']:r for r in proposal['regions']}
     if source_name not in rows or bg_name not in rows:
-        raise ValueError('Selected candidate missing from adopted step 32')
+        raise ValueError('Selected candidate missing from adopted step 03')
     badimg_details=None
     automatic_bounds={}
     if auto:
@@ -105,9 +105,9 @@ def plan(root, obs, wf, cfg):
                           [('src',source_name),('bgd',bg_name)]}
         badimg_details={'file':str(badimg),'sha256':xp.sha(badimg),**info}
     exclusions = [rectangle(b,'excluded_det_rectangles') for b in e.get('excluded_det_rectangles', [])]
-    # Step 32's veto must continue to apply, even if the step 33 config omits it.
+    # Step 03's veto must continue to apply, even if the step 04 config omits it.
     for b in proposal.get('excluded_det_rectangles', []):
-        b = rectangle(b,'step 32 exclusion')
+        b = rectangle(b,'step 03 exclusion')
         if b not in exclusions: exclusions.append(b)
     selected = {}
     for kind, row, key in [('src', rows[source_name], 'source_bounds_det'),
@@ -144,7 +144,7 @@ def plan(root, obs, wf, cfg):
             not math.isfinite(lc_exposure) or not 0.0<=lc_exposure<=1.0):
         raise ValueError('lc_min_exposure_fraction must be between 0 and 1')
     return {'event':event,'event_sha256':input_info['sha256'], 'event_info':input_info,
-            'step32':region_step.name,'step32_results_sha256':xp.sha(region_step/'results.yaml'),
+            'step03':region_step.name,'step03_results_sha256':xp.sha(region_step/'results.yaml'),
             'stem':stem,'regions':selected,'excluded_det_rectangles':exclusions,
             'lc_pi':list(pi),'lc_bin_seconds':float(binsize),
             'lc_min_exposure_fraction':float(lc_exposure),'reviewer':None if auto else e['reviewer'],
@@ -272,14 +272,14 @@ def plot_lightcurves(source, background, output_stem, ratio, obsid, target,
 
 
 def extract(root, obs, wf, dest, cfg, execute, result):
-    from . import reprocess as rp
+    from ..resolve import reprocess as rp
     from . import xtend_pipeline as xp
     p=plan(root,obs,wf,cfg)
     exe=shutil.which('xselect')
     if not exe:raise RuntimeError('xselect not found; initialize HEASoft with hea')
     _,envinfo,_,_=rp.environment()
     result.update(event=str(p['event']),event_sha256=p['event_sha256'],event_info=p['event_info'],
-                  step32=p['step32'],step32_results_sha256=p['step32_results_sha256'],
+                  step03=p['step03'],step03_results_sha256=p['step03_results_sha256'],
                   regions=p['regions'],excluded_det_rectangles=p['excluded_det_rectangles'],
                   reviewer=p['reviewer'],review_note=p['review_note'],
                   region_policy=p['region_policy'],badimg=p['badimg'],science_approved=p['science_approved'],
@@ -343,4 +343,4 @@ def extract(root, obs, wf, dest, cfg, execute, result):
             'event GTIs and exposure maps before adopting these products for science.\n'
             'BACKSCAL is taken from the two XSELECT spectra; no background subtraction or\n'
             'response generation was performed. The plotted net rate is a quicklook only.\n'
-            'Step 34 should use the same source DET region.\n')
+            'Step 05 should use the same source DET region.\n')

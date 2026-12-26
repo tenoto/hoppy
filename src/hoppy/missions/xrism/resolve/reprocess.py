@@ -14,7 +14,7 @@ import uuid
 import yaml
 
 from hoppy import __version__
-from hoppy.config.project import project_archive
+from hoppy.config.project import observation_archive, observation_record
 from hoppy.execution.records import now, write_yaml
 from hoppy.execution.commands import run_command
 from hoppy.missions.xrism.archive import obs_prefix, sha256
@@ -103,9 +103,9 @@ def environment():
 
 
 @contextmanager
-def input_lock(source):
-    # Same lock as the downloader; use shared lock and never create/modify archive data.
-    with open(source/'.hoppy/download.lock', 'r') as lock:
+def input_lock(metadata):
+    # Same project-local lock as the downloader. The archive stays untouched.
+    with open(metadata/'download.lock', 'r') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -113,9 +113,10 @@ def input_lock(source):
         yield
 
 
-def verify_archive(source, obsid):
-    manifest = yaml.safe_load((source/'.hoppy/download.yaml').read_text())
-    if not isinstance(manifest, dict) or manifest.get('status') != 'complete' or manifest.get('obsid') != obsid:
+def verify_archive(source, obsid, manifest_path):
+    manifest_path = Path(manifest_path)
+    manifest = yaml.safe_load(manifest_path.read_text())
+    if not isinstance(manifest, dict) or manifest.get('status') != 'complete' or str(manifest.get('obsid')) != obsid:
         raise RuntimeError('A completed HOPPY download manifest for this ObsID is required')
     rows = manifest.get('files', [])
     if not rows:
@@ -141,7 +142,7 @@ def verify_archive(source, obsid):
     if not any('px5000' in p.name for p in uf):
         raise RuntimeError('No FE55 filter-wheel event file found; review gain calibration before proceeding')
     return dict(files=len(rows), bytes=sum(r['size'] for r in rows), checksums='verified',
-                manifest_sha256=sha256(source/'.hoppy/download.yaml'))
+                manifest_sha256=sha256(manifest_path))
 
 
 def fits_summary(folder, project):
@@ -187,12 +188,21 @@ def fits_summary(folder, project):
                     if (stop < start).any(): raise RuntimeError(f'Negative GTI in {path}')
                     gti.append(dict(extension=h.name, intervals=len(start),
                                     summed_duration_s=float((stop-start).sum())))
-            records.append(dict(path=str(path.relative_to(project)), events=int(evt.header['NAXIS2']),
+            records.append(dict(path=record_path(path, project), events=int(evt.header['NAXIS2']),
                                 keywords={k: evt.header.get(k, hdus[0].header.get(k)) for k in keys},
                                 gti=gti, verified_checksum_cards=checksums,
                                 unverified_checksum_cards=unverified_checksums,
                                 bytes=path.stat().st_size, sha256=sha256(path)))
     return dict(files=records, note='GTI sums are per extension; do not sum exposure across overlapping files/pixels.')
+
+
+def record_path(path, project):
+    """Keep project inputs relative and external archives explicitly absolute."""
+    path = Path(path).resolve()
+    try:
+        return str(path.relative_to(project))
+    except ValueError:
+        return str(path)
 
 
 def compare(before, after):
@@ -241,7 +251,7 @@ def calibration_evidence(step, env):
 
 def report(step, state):
     rows = ''.join(f'<tr><th>{html.escape(str(k))}</th><td>{html.escape(str(v))}</td></tr>'
-                   for k,v in state.items())
+                   for k,v in state.items() if k!='science_validation')
     links = ''.join(f'<li><a href="{n}">{n}</a></li>' for n in
                     ('step.yaml','parameters.yaml','environment.yaml','before.yaml','after.yaml',
                      'calibration.yaml','command.sh','logs/stdout.log','logs/stderr.log','logs/xapipeline.log')
@@ -253,23 +263,22 @@ def report(step, state):
 def reprocess(project_root, obsid, settings=None, execute=False, run_id=None, destination=None):
     obs_prefix(obsid)
     project = Path(project_root).expanduser().resolve()
-    archive = project_archive(project)
-    source = (archive/'xrism'/obsid).resolve()
-    if archive.resolve() not in source.parents:
-        raise ValueError('Observation escapes the project archive')
+    source = observation_archive(project, obsid)
+    metadata = observation_record(project, obsid)
+    manifest = metadata/'download.yaml'
     settings = Path(settings) if settings else project/'reprocess.yaml'
     parameters = {**load_settings(settings), **FIXED}
     run_id = run_id or datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ_') + uuid.uuid4().hex[:8]
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,79}', run_id):
         raise ValueError('Invalid run ID')
-    run = Path(destination).resolve() if destination else project/'process/xrism'/obsid/'runs'/run_id
+    run = Path(destination).resolve() if destination else project/'process/xrism'/obsid/'resolve'/'runs'/run_id
     if project/'process' not in run.resolve().parents:
         raise ValueError('Run escapes the process directory')
     step = run if destination else run/'01_reprocess'
     if run.exists(): raise FileExistsError(f'Run already exists: {run}; use a new run ID')
-    with input_lock(source):
+    with input_lock(metadata):
         print('Checking archive checksums and HEASoft/CALDB...', flush=True)
-        archive_check = verify_archive(source, obsid)
+        archive_check = verify_archive(source, obsid, manifest)
         env, info, par, system = environment()
         parameters.update(indir=str(source), outdir=str(step/'output'), steminputs=f'xa{obsid}',
                           logfile=str(step/'logs/xapipeline.log'))
@@ -295,7 +304,7 @@ def reprocess(project_root, obsid, settings=None, execute=False, run_id=None, de
         info['execution_pfiles'] = env['PFILES']
         state = dict(schema_version=1, mission='xrism', instrument='RESOLVE', obsid=obsid,
                      run_id=run_id, status='running', started_at=now(),
-                     input=str(source.relative_to(project)), output=str((step/'output').relative_to(project)))
+                     input=record_path(source, project), output=str((step/'output').relative_to(project)))
         write_yaml(run/'config.yaml', dict(schema_version=1, obsid=obsid, parameters=parameters))
         write_yaml(step/'environment.yaml', info)
         write_yaml(step/'parameters.yaml', dict(explicit=parameters, installed_defaults=defaults,
@@ -341,7 +350,7 @@ def reprocess(project_root, obsid, settings=None, execute=False, run_id=None, de
                 fp = step/'pfiles/ftverify.par'
                 if not fp.exists() or int(par_values(fp).get('numerrs', '-1')) != 0:
                     raise RuntimeError(f'ftverify did not confirm zero errors: {row["path"]}')
-            after['archive_integrity_after'] = verify_archive(source, obsid)
+            after['archive_integrity_after'] = verify_archive(source, obsid, manifest)
             write_yaml(step/'after.yaml', after)
             write_yaml(step/'calibration.yaml', calibration_evidence(step, env))
             state['status'] = 'complete'

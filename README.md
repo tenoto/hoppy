@@ -1,16 +1,24 @@
-# HOPPY — X線衛星データ解析の処理記録を残す Python ライブラリ
+# HOPPY: High-energy Observatory Pipelines via PYthon
 
-HOPPY (High-energy Observatory Pipelines via PYthon) は、衛星ごとの再処理と、観測から得たイベント・ライトカーブ・スペクトルの解析を、再実行可能な工程として記録するためのライブラリです。現在の `0.3.0a1` は **XRISM/Resolve と XRISM/Xtend の実験的な統合版**です。3C 273 と Vela X-1 の解析から組み立てたコードであり、他の ObsID にそのまま適用できる科学的レシピではありません。
+HOPPY（ホッピー、High-energy Observatory Pipelines via PYthon）は、複数の X 線天文衛星の観測データについて、再処理からイベント選別、ライトカーブ、スペクトル、応答、簡易フィットまでをステップごとに記録し、将来的に統合的なスペクトル解析や時系列解析へつなげるための Python パッケージです。現在実装している観測処理は XRISM/Resolve と XRISM/Xtend です。
 
-各工程では、実行前の確認（dry run）、入力と出力の検証、設定と実行結果の YAML、ログ、および閲覧用 HTML を用意します。「処理完了」はファイルと実行結果の機械的検証を意味し、天体物理学的な妥当性の承認ではありません。ゲイン、pile-up、背景、CCD の境界、点源応答などは観測ごとに確認してください。
+各工程では、実行前の確認（dry run）、入力と出力の検証、設定と実行結果の YAML、ログ、および閲覧用 HTML を用意します。`complete` は科学的な承認を意味しません。ゲイン、pile-up、背景、CCD の境界、応答などは観測ごとに確認してください。
 
-## 動作環境
+実行例として、XRISM の Vela X-1 観測（ObsID `300057020`）を用意しています。
 
-- Python 3.10 以上。開発・オフライン試験には Python 3.12 を使用しました。
-- Python 依存: Astropy、NumPy、Matplotlib、PyYAML。`pip install -e .` で導入します。
-- 実データ処理: HEASoft と XRISM 用 FTOOLS、XRISM CALDB。使用した実績は HEASoft 6.37.1 と対応するローカル CALDB です。CALDB が**最新であること**はこのライブラリだけでは証明しません。
-- スペクトルフィット: HEASoft に付属する PyXspec を使える Python と、QDP/PLT、PDF・PNG 変換用の Ghostscript。必要に応じて `HOPPY_XSPEC_PYTHON` と `HOPPY_GS` を設定してください。
-- macOS で HEASoft を使う場合、事前にご自身の環境の `hea` 等で `HEADAS`、`CALDB`、`PFILES` を初期化します。HEASoft と CALDB は `pip` のインストール対象ではありません。
+## 動作環境・事前準備
+
+実データの解析を始める前に、次を用意してください。
+
+| 項目 | 用意するもの |
+| --- | --- |
+| Python | Python 3.10 以上と `venv` または `pyenv` などの環境管理手段。`pyenv` 自体は必須ではありません。 |
+| HEASoft | 使用する装置の XRISM タスクを含むインストール。実行するシェルで初期化し、`xapipeline` などを呼び出せるようにします。 |
+| CALDB | XRISM の Resolve/Xtend 用較正ファイルと CALDB の設定。使用するシェルで `CALDB`、`CALDBCONFIG` などを初期化します。 |
+| 観測データ | 既に取得済みなら `xrism/<ObsID>/` の下に `auxil/`、`resolve/`、Xtend 使用時は `xtend/` を用意します。未取得なら HOPPY の `download` コマンドも使えます。 |
+| 追加ツール | フィットには PyXspec、QDP 図の PDF/PNG 出力には Ghostscript を用意します。Resolve の NXB 工程では対応するデータベースも必要です。 |
+
+Python パッケージの Astropy、NumPy、SciPy、Matplotlib、PyYAML は、次の `pip install -e .` でインストールされます。HEASoft、CALDB、PyXspec、Ghostscript はこれとは別に準備します。HEASoft/CALDB の初期化方法は各自のインストールに従ってください。macOS で `hea` を定義している場合は、解析の前に `hea` を実行します。
 
 ## インストール
 
@@ -19,107 +27,132 @@ git clone https://github.com/tenoto/hoppy.git
 cd hoppy
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install --upgrade pip
 python -m pip install -e .
 hoppy --version
 ```
 
-リリースブランチを試す場合は、チェックアウトしたバージョン `0.3.0a1` と `hoppy --version` が一致することを確認してください。古い `hoppy` を同じ環境に入れている場合は、新しい仮想環境を作ってください。
+`hoppy --version` でインストールした版を確認してください。以下の設定例は 0.4.0a5 のコードに対応します。`pip install -e .` は編集中のチェックアウトを参照します。
 
-## プロジェクトと保存先
+## リポジトリ内のフォルダ
 
-コードのリポジトリと観測データのプロジェクトは分けます。例えば `~/work/test/hoppy` と `~/work/test/xrayproj` です。GitHub にアップロードするのはライブラリと設定例で、観測データや数十 GB のレスポンス類は含めません。
+| フォルダ | 内容 |
+| --- | --- |
+| `src/hoppy/cli/` | `hoppy xrism ...` コマンドの引数と起動処理。 |
+| `src/hoppy/config/` | プロジェクト設定と保存先パスの解決。 |
+| `src/hoppy/execution/` | コマンド実行、処理記録、HTML 一覧に使う共通処理。 |
+| `src/hoppy/missions/xrism/` | XRISM 共通のダウンロード、既存データの登録など。 |
+| `src/hoppy/missions/xrism/resolve/` | Resolve の再処理、選別、スペクトル、応答、NXB、フィット。 |
+| `src/hoppy/missions/xrism/xtend/` | Xtend の画像、領域、抽出、応答、品質確認、フィット。 |
+| `examples/vela_300057020/` | 外部アーカイブを使う Vela X-1 の設定例と[実行手順](examples/vela_300057020/README.md)。 |
+| `examples/xrayproj/` | 以前の XRISM プロジェクトの設定例。 |
+| `tests/` | Python の自動テスト。 |
+| `validation/xtend/` | Xtend の領域と工程に関する追加の検証コード。 |
+| `.github/workflows/` | GitHub Actions のテスト設定。 |
+
+Resolve と Xtend の処理コードは装置別フォルダに配置しています。観測データと解析結果は Git リポジトリの中に置く必要はありません。
+
+## ダウンロード後のパス設定
+
+HOPPY のソース、ダウンロード済みデータ、解析プロジェクトは独立に置けます。まず `examples/vela_300057020/` を作業用のプロジェクトにコピーし、**コピー先の最上位にある `user_config.yaml`** を自分の環境に合わせて編集します。
+
+```bash
+project="$HOME/work/test/vela_300057020"
+mkdir -p "$project"
+cp -R examples/vela_300057020/. "$project/"
+```
+
+例えば `$project/user_config.yaml` を次のようにします。
+
+```yaml
+schema_version: 1
+archive_root: ~/work/research/xray/heasarc
+paths:
+  archive: archive
+  process: process
+  analysis: analysis
+```
+
+ObsID `300057020` の入力は `~/work/research/xray/heasarc/xrism/300057020/` です。`archive_root` を省略した場合だけプロジェクト内の `archive/` を参照します。`archive_root` は絶対パスまたは `~` で始まるパスを指定してください。`hoppy xrism download --project-root ...` も同じ設定を使います。既存アーカイブを処理するだけなら `download` は実行せず、`register` で管理記録をプロジェクト内に作ります。
+
+`archive_root` には **`xrism/` の親ディレクトリ**を指定します。`paths.process` と `paths.analysis` はプロジェクト内の出力先です。設定を変えたら、登録前に `ls "$HOME/work/research/xray/heasarc/xrism/300057020/resolve/event_uf"` などで入力を確認し、下記の `register --dry-run` を実行してください。解析生成物はプロジェクトの `process/` に書き込みます。
+
+## 観測アーカイブと解析プロジェクト
 
 ```text
+hoppy/                                 # ライブラリの Git リポジトリ
+  src/hoppy/missions/xrism/
+    archive.py                          # 両装置で使うダウンロード
+    register.py                         # 手元の観測ファイルの登録
+    resolve/                            # Resolve 固有コード
+    xtend/                              # Xtend 固有コード
+~/work/research/xray/heasarc/
+  xrism/300057020/                     # auxil, log, resolve, xtend（取得後は変更しない）
+  xrism/nxb/v3/                       # ObsID 共通の Resolve NXB データベース
 xrayproj/
-├── archive/xrism/<ObsID>/     # ダウンロードした原データ。改変しない
-├── archive/xrism/nxb/v3/      # Resolve の外部 NXB データベース
-├── process/
-│   ├── index.html             # 全 ObsID の一覧
-│   └── xrism/<ObsID>/
-│       ├── index.html         # この ObsID の工程一覧
-│       ├── workflow.yaml      # 試行履歴と採用済み工程
-│       ├── 01_reprocess_YYMMDDhhmm/
-│       ├── ...
-│       ├── 30_xtd_reprocess_YYMMDDhhmm/
-│       └── 36_xtd_fit_YYMMDDhhmm/
-├── analysis/                  # 将来の複数 ObsID 解析
-├── pipeline_3c273.yaml       # 観測ごとの設定
-└── scripts/                   # 観測固有の確認資料など
+  user_config.yaml                     # 元アーカイブのパスと保存先
+  pipeline_resolve.yaml
+  pipeline_xtend.yaml
+  records/xrism/300057020/            # 登録 YAML、ダウンロード記録・ロック
+  scripts/300057020_reference/          # 観測固有の確認資料
+  process/index.html                   # 全 ObsID・装置
+  process/xrism/300057020/
+    index.html                          # 二つの装置への案内
+    resolve/
+      workflow.yaml
+      index.html                        # Resolve 01–07 / 05b
+      01_reprocess_YYMMDDhhmm/
+      ...
+    xtend/
+      workflow.yaml
+      index.html                        # Xtend 01–07
+      01_reprocess_YYMMDDhhmm/
+      ...
+  analysis/xrism/300057020/
+    resolve/
+    xtend/
 ```
 
-工程ごとに通常 `config.yaml`、`step.yaml`、`results.yaml` と `index.html` を置き、生成物を `output/`、ログを `logs/` に置きます。同じ工程をやり直すと新しい日時のディレクトリを作り、過去の試行は保持します。参照入力が変わった工程は stale として扱います。
+HTML のステータスと項目は英語表記で、各工程に観測天体、観測日、露出時間（ks）を表示します。工程 06 はピクセル ID ごとの全グレードと Hp の計数率図を出力します。番号順の 6×6 表示であり、検出器上の物理配置を意味しません。工程 04 のライトカーブは GTI 内のイベントだけを数え、GTI 外のビンのレートは欠損値です。工程 02 の `rslbratios` 診断図は別の診断レシピによるので、工程 04 のライトカーブとは区別してください。
 
-`examples/xrayproj/` には **3C 273 と Vela X-1 専用の設定例**があります。使うときは設定と `scripts/` の確認資料を実際の `xrayproj` へコピーし、座標、選別条件、品質レビュー、領域を自分の観測に合わせて確認してください。Xtend の `xtend_3c273.yaml` は検討用の領域候補を含み、科学的な承認済み領域ではありません。
+各処理フォルダには原則として `config.yaml`、`step.yaml`、`results.yaml`、`output/`、`logs/`、`index.html` を置きます。この工程内の `config.yaml` は実行時パラメータの記録で、プロジェクト最上位の `user_config.yaml` とは役割が異なります。再試行は新しい日時のフォルダを作ります。`process/index.html` と ObsID および装置別の `index.html` から履歴と成果物へ移動できます。Resolve の `--reset` は Resolve 側のみを対象とします。
 
-## ダウンロード
+## すでにダウンロード済みの観測
+
+既存の `auxil/`、`resolve/event_uf/`、必要なら `xtend/event_uf/` を持つ観測は、最初にマニフェストを登録します。ファイルは SHA-256 で記録され、登録にはデータサイズに比例する時間がかかります。記録先はプロジェクト内の `records/xrism/<ObsID>/download.yaml` です。既存の登録記録は上書きしません。アーカイブに旧版の `.hoppy/` がある場合、それは読み取り対象から除外し、変更しません。
 
 ```bash
-hea
-hoppy xrism download --obsid 000145000 --scope all \
-  --project-root "$HOME/work/test/xrayproj" --dry-run
-hoppy xrism download --obsid 000145000 --scope all \
-  --project-root "$HOME/work/test/xrayproj"
+hoppy xrism register --project-root "$HOME/work/test/xrayproj" --obsid 300057020 --dry-run
+hoppy xrism register --project-root "$HOME/work/test/xrayproj" --obsid 300057020
 ```
 
-`--scope all` は auxil、log、resolve、xtend を対象にします。ダウンロードの一覧・ハッシュを `archive/xrism/<ObsID>/.hoppy/download.yaml` に記録します。Xtend 工程には Xtend イベントと auxil が必要です。既に手元にあるアーカイブを使う場合も、マニフェストとの整合を確認してください。
+必要なら `hoppy xrism download --project-root ... --obsid 300057020 --scope all --dry-run` と、同じコマンドから `--dry-run` を外したものを使えます。`--scope all` は auxil、log、resolve、xtend の取得を対象にします。工程を実行した際、ObsID のフォルダが無ければ `--execute` が公開データを `archive_root/xrism/<ObsID>/` に取得します。既存のフォルダは自動追記せず、登録記録が無い場合はプロジェクト内の `records/` に登録します。途中までのダウンロードは明示的な `download` コマンドで再開してください。Resolve のゲイン処理には対応する Fe55 の `px5000` イベントと CALDB が必要です。NXB は `archive_root/xrism/nxb/v3/` に一度だけ保存して全 ObsID で共有し、既存ファイルを検証して再利用します。取得時には別の一時ファイルから検証後に配置します。
 
-## Resolve の工程
+## Vela X-1 / 300057020 の実行例
 
-| 番号 | 内容 |
-| --- | --- |
-| 01 | xapipeline による再処理（stage 1–2） |
-| 02 | `rslbratios` による選別前後の診断 |
-| 03 | PI、rise-time、proximity、ピクセル、Hp などの段階的選別と比較図 |
-| 04 | ライトカーブとスペクトル抽出 |
-| 05 | RMF、露出マップ、ARF |
-| 05b | `rslnxbgen` による Resolve NXB（外部データベースが必要） |
-| 06 | ゲイン・観測固有の異常・応答などの quicklook |
-| 07 | PyXspec による単純モデルフィットと PDF/PNG 図 |
+[`examples/vela_300057020/`](examples/vela_300057020/) にプロジェクト設定、Resolve/Xtend の設定と観測資料のひな形を置きました。実行方法は [例の README](examples/vela_300057020/README.md) を参照してください。座標は出発点です。別の ObsID の除外領域やゲイン評価をそのまま流用しません。
 
-3C 273/Vela X-1 の既存レシピは Resolve Hp、ピクセル 12 と 27 の除外などを明示的に扱います。現在の Resolve 設定検証にはこの二つの ObsID に関する仮定が残っています。新たな ObsID にはコードと品質判断の拡張が必要です。例：
+| Resolve | 主な処理 | Xtend | 主な処理 |
+| --- | --- | --- | --- |
+| 01 | xapipeline 再処理 | 01 | Xtend 再処理 |
+| 02 | rslbratios 診断 | 02 | SKY/DET 画像 |
+| 03 | 段階的イベント選別 | 03 | DET 領域候補 |
+| 04 | ライトカーブ・PI | 04 | source/background 抽出 |
+| 05 | RMF・ARF | 05 | RMF・ARF |
+| 05b | Resolve NXB | 06 | QC |
+| 06 | ゲイン等の QC | 07 | 背景を使ったフィット |
+| 07 | 単純モデルフィット | | |
 
-```bash
-hoppy xrism resolve --project-root "$HOME/work/test/xrayproj" \
-  --config "$HOME/work/test/xrayproj/pipeline_3c273.yaml" --step 01 --dry-run
-hoppy xrism resolve --project-root "$HOME/work/test/xrayproj" \
-  --config "$HOME/work/test/xrayproj/pipeline_3c273.yaml" --step 01 --execute
-```
+Xtend 03 の領域は候補であり、窓・CCD ギャップ・bad pixel・他天体・pile-up を確認してから 04 を進めてください。`auto_badimg` は検出器境界をもとに探索用の領域を作ります。Resolve の `05b` では外部 NXB データベースが必要です。Fit のモデルは YAML で変更できます。Vela X-1 の吸収や輝線を単純 power-law モデルだけで論じないでください。
 
-続きは `--step 02`、`03`、`04`、`05`、`05b`、`06`、`07` の順です。`--step all` を使う前に設定と必要な CALDB/NXB を点検してください。`--reset --execute` は当該 ObsID の `process` を削除するため、必要な履歴を保存してから利用してください。
-
-## Xtend の工程
-
-| 番号 | 内容 |
-| --- | --- |
-| 30 | Xtend イベント再処理 |
-| 31 | SKY/DET イメージの作成 |
-| 32 | DET 座標で天体中心・背景候補の提案 |
-| 33 | 観測窓や不良ピクセルの確認を経て source/background を抽出し、ライトカーブを作る |
-| 34 | source/background PI、RMF、露出マップ、点源 ARF とスペクトル比較図 |
-| 35 | FITS、GTI、応答、領域の自動整合性確認と目視確認項目の HTML 表 |
-| 36 | ローカル背景を用いた XSPEC W-stat フィットと QDP/PDF/PNG 図 |
-
-```bash
-hoppy xrism xtend --project-root "$HOME/work/test/xrayproj" \
-  --config "$HOME/work/test/xrayproj/xtend_3c273.yaml" --step 35 --dry-run
-hoppy xrism xtend --project-root "$HOME/work/test/xrayproj" \
-  --config "$HOME/work/test/xrayproj/xtend_3c273.yaml" --step 35 --execute
-```
-
-まず 30–34 を順に実行する必要があります。32 の候補が観測の形状・ソース位置・背景汚染に適切かを確認してください。33 の `auto_badimg` は探索的抽出として記録されます。35 が完了しても `science_validation: manual_review_pending` であり、36 の統計的な収束は天体物理学的な保証になりません。3C 273 の先行試行で、1–12 keV の背景寄与は source の約 0.37% でしたが、pile-up や残差の構造は別途検討します。
-
-## テストと公開前の確認
+## テストと制限
 
 ```bash
 python -m pip install pytest build
-python -m pytest -q tests
+python -m pytest -q
 python validation/xtend/check_xtend.py
 python -m build
 ```
 
-オフライン試験は HEASoft 本体・CALDB・実観測における科学的な正しさを検証しません。実データの dry run と工程別の出力・ログ確認は Mac 上で行ってください。`examples/` の設定と参照資料に含まれる観測固有の判断も、公開前に再確認してください。
+オフライン試験は API・ファイル配置・履歴・簡単なデータ整合性を対象とし、HEASoft/CALDB による実観測の全工程や科学的な妥当性は保証しません。実データを使うときは dry run、ログ、HTML、必要な CALDB/NXB、作成した図を確認してください。
 
-## 開発方針と謝辞
-
-共通の入出力、実行記録、HTML 表は `src/hoppy/execution/` にまとめ、装置固有の処理は `src/hoppy/missions/xrism/` に置きます。各工程の入出力と設定を可視化し、ブラックボックス化しない構成を目指します。解析手順は XRISM の公式マニュアルと使用時点の HEASoft/CALDB に照らして更新してください。ライセンスは MIT（`LICENSE`）。
+ライセンスは [MIT](LICENSE) です。詳細な変更点は [RELEASE_NOTES.md](RELEASE_NOTES.md) を参照してください。

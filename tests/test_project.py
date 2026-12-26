@@ -12,7 +12,7 @@ class ProjectTest(unittest.TestCase):
     def test_move_and_cli_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)/'xrayproj'; root.mkdir()
-            (root/'config.yaml').write_text(CONFIG)
+            (root/'user_config.yaml').write_text(CONFIG)
             moved = Path(tmp)/'ssd'/'xrayproj'; moved.parent.mkdir()
             shutil.move(root, moved)
             with patch('hoppy.cli.main.download') as get:
@@ -24,7 +24,7 @@ class ProjectTest(unittest.TestCase):
     def test_reject_external_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'xrayproj'; root.mkdir()
-            (root/'config.yaml').write_text(CONFIG)
+            (root/'user_config.yaml').write_text(CONFIG)
             (root/'archive').symlink_to(Path(tmp))
             with self.assertRaises(ValueError): project_archive(root)
 

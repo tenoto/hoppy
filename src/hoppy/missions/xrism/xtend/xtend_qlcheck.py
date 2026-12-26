@@ -1,4 +1,4 @@
-"""Xtend step 35: machine-checkable prefit QC, with explicit science-review items.
+"""Xtend step 06: machine-checkable prefit QC, with explicit science-review items.
 
 Never promotes an automatic region or a plausible fit to scientific approval.
 """
@@ -70,19 +70,19 @@ def _band_counts(src,bgd,rmf,arf,lo,hi):
 
 def plan(root,obs,wf,cfg):
     from . import xtend_pipeline as xp
-    rep=xp.dependency(obs,wf,'30')
-    ext=xp.dependency(obs,wf,'33')
-    rsp=xp.dependency(obs,wf,'34')
+    rep=xp.dependency(obs,wf,'01')
+    ext=xp.dependency(obs,wf,'04')
+    rsp=xp.dependency(obs,wf,'05')
     ext_result=xp.w.read(ext/'results.yaml')
     rsp_result=xp.w.read(rsp/'results.yaml')
     output=rsp/'output'
     products=rsp_result.get('products',{})
     required=('source_spectrum','background_spectrum','rmf','arf','exposure_map')
-    if not all(name in products for name in required):raise ValueError('Step 34 lacks source/background PI and response')
+    if not all(name in products for name in required):raise ValueError('Step 05 lacks source/background PI and response')
     files={key:xp.inside(output/products[key]['file'],rsp) for key in required}
     for key,path in files.items():
         if not path.is_file() or xp.sha(path)!=products[key]['sha256']:
-            raise ValueError(f'Step-34 {key} file has changed')
+            raise ValueError(f'Step-05 {key} file has changed')
     src=_spectrum(files['source_spectrum'],cfg['obsid'])
     bgd=_spectrum(files['background_spectrum'],cfg['obsid'])
     if not np.array_equal(src['channels'],bgd['channels']):raise ValueError('Different source/background PI channels')
@@ -95,7 +95,7 @@ def plan(root,obs,wf,cfg):
         h=hd['SPECTRUM'].header
         for key,target in (('BACKFILE',files['background_spectrum']),
                            ('RESPFILE',files['rmf']),('ANCRFILE',files['arf'])):
-            if h.get(key)!=target.name:raise ValueError(f'Step-34 source {key} does not identify {target.name}')
+            if h.get(key)!=target.name:raise ValueError(f'Step-05 source {key} does not identify {target.name}')
     xr._verify_rmf(files['rmf'],len(src['channels']))
     xr._verify_arf(files['arf'],files['rmf'])
     stem=files['source_spectrum'].name.removesuffix('_src_spec.pi')
@@ -127,7 +127,7 @@ def plan(root,obs,wf,cfg):
                   'positive_pixels':int(positive.size),'nonfinite_pixels':int(np.count_nonzero(~np.isfinite(data))),
                   'max_seconds':float(positive.max())}
     if rsp_result.get('response_model')!='POINT' or rsp_result.get('region_coordinate')!='DET':
-        raise ValueError('Response must use the DET point-source recipe recorded in step 34')
+        raise ValueError('Response must use the DET point-source recipe recorded in step 05')
     event=xp.inside(Path(ext_result['event']),root)
     if not event.is_file() or xp.sha(event)!=ext_result['event_sha256']:
         raise ValueError('Extracted event file has changed')
@@ -166,11 +166,11 @@ def check(root,obs,wf,dest,cfg,execute,result):
     out=dest/'output';name=p['stem']+'_qlcheck'
     summary={'schema_version':1,'obsid':cfg['obsid'],'status':'automated_checks_passed',
              'science_validation':'manual_review_pending','metrics':m,'checks':result['checks'],
-             'dependencies':{'33':p['ext'].name,'34':p['rsp'].name}}
+             'dependencies':{'04':p['ext'].name,'05':p['rsp'].name}}
     (out/(name+'.json')).write_text(json.dumps(summary,indent=2,allow_nan=False))
     page=out/(name+'.html')
-    links=[('Step 33 DET review',p['ext']/'output'/(p['stem']+'_region_review.pdf')),
-           ('Step 34 spectrum comparison',p['rsp']/'output'/(p['stem']+'_spec_compare.pdf'))]
+    links=[('Step 04 DET review',p['ext']/'output'/(p['stem']+'_region_review.pdf')),
+           ('Step 05 spectrum comparison',p['rsp']/'output'/(p['stem']+'_spec_compare.pdf'))]
     xp.w.page(page, 'Xtend quality check | '+cfg['obsid'],
         '<p><strong>Automated FITS/response checks passed. Science review is pending.</strong></p>'+
         xp.w.table(['Item','Status','Evidence'],[[xp.w.esc(k),

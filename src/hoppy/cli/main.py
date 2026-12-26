@@ -14,12 +14,16 @@ def main(argv=None):
     get = commands.add_parser('download', help='Download public XRISM data from HEASARC S3')
     get.add_argument('--obsid', required=True)
     get.add_argument('--scope', choices=['resolve', 'all'], default='resolve')
-    get.add_argument('--project-root', help='Project containing config.yaml, archive, process, analysis')
+    get.add_argument('--project-root', help='Project containing user_config.yaml, process, analysis')
     get.add_argument('--archive-root')
     get.add_argument('--paths-config')
     get.add_argument('--dry-run', action='store_true', help='List remote files without writing local files')
     get.add_argument('--timeout', type=float, default=60)
     get.add_argument('--retries', type=int, default=3)
+    reg = commands.add_parser('register', help='Register a local XRISM archive using project/user paths')
+    reg.add_argument('--obsid', required=True)
+    reg.add_argument('--project-root', required=True)
+    reg.add_argument('--dry-run', action='store_true')
     rep = commands.add_parser('reprocess', help='Resolve recalibration and standard screening')
     rep.add_argument('--obsid', required=True)
     rep.add_argument('--project-root', required=True)
@@ -29,7 +33,7 @@ def main(argv=None):
     mode.add_argument('--execute', action='store_true')
     mode.add_argument('--dry-run', action='store_true')
     for name,help_text in [('resolve','Resolve observation workflow (01–07)'),
-                           ('xtend','Xtend observation workflow (30–36)')]:
+                           ('xtend','Xtend observation workflow (01–07)')]:
         flow = commands.add_parser(name, help=help_text)
         flow.add_argument('--project-root', required=True)
         flow.add_argument('--config', required=True)
@@ -40,13 +44,18 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command in ('resolve','xtend'):
-            from hoppy.missions.xrism import pipeline, xtend_pipeline
+            from hoppy.missions.xrism.resolve import pipeline
+            from hoppy.missions.xrism.xtend import xtend_pipeline
             runner = pipeline if args.command == 'resolve' else xtend_pipeline
             options = ['--project-root',args.project_root,'--config',args.config,
                        '--step',args.step,'--execute' if args.execute else '--dry-run']
             return runner.main(options)
+        if args.command == 'register':
+            from hoppy.missions.xrism.register import register
+            register(args.project_root, args.obsid, args.dry_run)
+            return 0
         if args.command == 'reprocess':
-            from hoppy.missions.xrism.reprocess import reprocess
+            from hoppy.missions.xrism.resolve.reprocess import reprocess
             reprocess(args.project_root, args.obsid, args.settings, args.execute, args.run_id)
             return 0
         if args.project_root:
@@ -54,10 +63,14 @@ def main(argv=None):
                 raise ValueError('--project-root cannot be combined with --archive-root or --paths-config')
             from hoppy.config.project import project_archive
             root = project_archive(args.project_root)
+            metadata_root = args.project_root
         else:
             root = archive_root(args.archive_root, args.paths_config)
+            if not args.dry_run:
+                raise ValueError('Use --project-root for downloads so records stay outside the archive')
+            metadata_root = None
         download(args.obsid, root, args.scope,
-                 args.dry_run, args.timeout, args.retries)
+                 args.dry_run, args.timeout, args.retries, metadata_root=metadata_root)
         return 0
     except KeyboardInterrupt:
         print('Interrupted. Download can resume; reprocess must use a new run ID.', file=sys.stderr)

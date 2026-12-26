@@ -6,7 +6,7 @@ import yaml
 def archive_root(override=None, config=None):
     if override:
         return Path(override).expanduser().resolve()
-    config = Path(config or '~/.config/hoppy/paths.yaml').expanduser()
+    config = Path(config or 'user_config.yaml').expanduser()
     if config.exists():
         values = yaml.safe_load(config.read_text())
         if not isinstance(values, dict) or not isinstance(values.get('archive_root'), str):
@@ -16,6 +16,4 @@ def archive_root(override=None, config=None):
         if not path.is_absolute():
             raise ValueError('archive_root must be absolute (or start with ~)')
         return path.resolve()
-    if str(config) != str(Path('~/.config/hoppy/paths.yaml').expanduser()):
-        raise FileNotFoundError(config)
-    return Path('~/work/data/archive').expanduser().resolve()
+    raise FileNotFoundError(f'Visible project configuration missing: {config}; supply --project-root or --archive-root')

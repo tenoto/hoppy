@@ -171,7 +171,7 @@ def propose(center,mode,s,bounds=None,excluded=()):
     if src is None:raise ValueError('Source does not intersect specified bounds')
     src['exclude_radius_pixel']=s['center_exclusion_arcsec']/s['pixel_scale_arcsec']
     rows=[src]
-    # Window in this 3C273 image is narrow in DETX, long in DETY.
+    # The observed window may be narrow in DETX and long in DETY; check each file.
     # Deterministic proposals require per-observation review and verified bounds.
     directions=[('below',0,-1),('above',0,1)] if mode=='window' else [('left',-1,0),('right',1,0),('below',0,-1),('above',0,1)]
     for name,dx,dy in directions:

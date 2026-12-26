@@ -14,7 +14,7 @@ class BundleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             target=Path(tmp)/'test'
             files={'xrayproj/archive/data':'RAW', 'xrayproj/process/result':'RESULT',
-                   'xrayproj/config.yaml':'CUSTOM', 'xrayproj/reprocess.yaml':'CUSTOM PARAMETERS',
+                   'xrayproj/user_config.yaml':'CUSTOM', 'xrayproj/reprocess.yaml':'CUSTOM PARAMETERS',
                    'hoppy/.venv/keep':'ENV', 'hoppy/src/hoppy/__init__.py':'OLD'}
             for rel,data in files.items():
                 p=target/rel; p.parent.mkdir(parents=True,exist_ok=True); p.write_text(data)
