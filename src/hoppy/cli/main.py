@@ -31,6 +31,18 @@ def main(argv=None):
     analysis_mode = analysis.add_mutually_exclusive_group()
     analysis_mode.add_argument('--execute', action='store_true')
     analysis_mode.add_argument('--dry-run', action='store_true')
+    beta = commands.add_parser('fe-kb-fit', help='Fit Resolve Fe K-beta in analysis/ using zbfekblor')
+    beta.add_argument('--project-root', required=True)
+    beta.add_argument('--config', required=True)
+    beta.add_argument('--xspec-python')
+    beta_mode = beta.add_mutually_exclusive_group()
+    beta_mode.add_argument('--execute', action='store_true')
+    beta_mode.add_argument('--dry-run', action='store_true')
+    survey = commands.add_parser('fe-survey', help='Run an explicit Resolve Fe-line target list')
+    survey.add_argument('--project-root', required=True)
+    survey.add_argument('--targets', required=True)
+    survey.add_argument('--stages', nargs='+')
+    survey.add_argument('--execute', action='store_true')
     rep = commands.add_parser('reprocess', help='Resolve recalibration and standard screening')
     rep.add_argument('--obsid', required=True)
     rep.add_argument('--project-root', required=True)
@@ -50,8 +62,21 @@ def main(argv=None):
         flow_mode.add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'fe-survey':
+            from hoppy.missions.xrism.resolve.analysis.survey import main as survey_main
+            options = ['--project-root', args.project_root, '--targets', args.targets]
+            if args.stages: options += ['--stages', *args.stages]
+            if args.execute: options += ['--execute']
+            return survey_main(options)
         if args.command == 'fe-ka-fit':
             from hoppy.missions.xrism.resolve.analysis.fe_ka import main as fit_main
+            options = ['--project-root', args.project_root, '--config', args.config,
+                       '--execute' if args.execute else '--dry-run']
+            if args.xspec_python:
+                options += ['--xspec-python', args.xspec_python]
+            return fit_main(options)
+        if args.command == 'fe-kb-fit':
+            from hoppy.missions.xrism.resolve.analysis.fe_kb import main as fit_main
             options = ['--project-root', args.project_root, '--config', args.config,
                        '--execute' if args.execute else '--dry-run']
             if args.xspec_python:

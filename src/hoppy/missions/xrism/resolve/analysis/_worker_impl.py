@@ -10,6 +10,9 @@ def main():
     from xspec import AllData,AllModels,Spectrum,Model,Fit,Plot,Xset
     cfg=json.loads(Path(sys.argv[1]).read_text())
     stem=cfg['stem']
+    model_name=cfg.get('model','powerlaw+zbfeklor')
+    if model_name not in ('powerlaw+zbfeklor','powerlaw+zbfekblor'):
+        raise ValueError(f'Unsupported Fe line model: {model_name}')
     Xset.allowPrompting=False
     Xset.openLog('../logs/xspec.log')
     try:
@@ -21,11 +24,11 @@ def main():
         AllData.ignore('bad')
         lo,hi=cfg['energy_keV']
         spec.ignore(f'**-{lo} {hi}-**')
-        core=Model('powerlaw+zbfeklor','source',1)
-        tail=Model('powerlaw+zbfeklor','elc',2)
+        core=Model(model_name,'source',1)
+        tail=Model(model_name,'elc',2)
         names=[core(i).name.lower() for i in range(1,core.nParameters+1)]
         if core.nParameters!=5 or names[:2]!=['phoindex','norm'] or names[-1]!='norm':
-            raise RuntimeError(f'Unexpected powerlaw+zbfeklor parameters: {names}')
+            raise RuntimeError(f'Unexpected {model_name} parameters: {names}')
         redshift=[i for i in (3,4) if 'redshift' in names[i-1]]
         if len(redshift)!=1:raise RuntimeError(f'Cannot identify redshift: {names}')
         velocity=({3,4}-set(redshift)).pop()
@@ -34,7 +37,7 @@ def main():
         core(2).values=1.92
         core(redshift[0]).values=0.0
         core(velocity).values=300.0  # km/s, Gaussian sigma
-        core(5).values=0.0055
+        core(5).values=0.0007 if model_name.endswith('zbfekblor') else 0.0055
         # The XSPEC model defaults to frozen velocity/redshift; changing values
         # alone does not thaw them.  Fail rather than silently accepting a fit
         # with the wrong number of free parameters.
@@ -63,7 +66,7 @@ def main():
         n=len(arrays['energy'])
         if not n or any(len(v)!=n for v in arrays.values()):raise ValueError('Invalid XSPEC plot arrays')
         if not all(math.isfinite(x) for v in arrays.values() for x in v):raise ValueError('Nonfinite plot arrays')
-        result={'model':'powerlaw+zbfeklor','energy_keV':[lo,hi],
+        result={'model':model_name,'energy_keV':[lo,hi],
                 'statistic_name':Fit.statMethod,'statistic':float(Fit.statistic),'dof':int(Fit.dof),
                 'parameters':parameters,'plot':arrays,'xspec_version':list(Xset.version),
                 'background':'NXB comparison only; not subtracted or attached; gross spectrum C-stat fit',

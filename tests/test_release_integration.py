@@ -7,7 +7,7 @@ from hoppy.missions.xrism.xtend import xtend_pipeline
 
 
 def test_version_and_display():
-    assert __version__ == '0.4.0a6'
+    assert __version__ == '0.4.0a8'
     assert '05b' in workflow.STEPS
     assert workflow.XTEND_STEPS['06'] == 'qlcheck'
     assert workflow.XTEND_STEPS['07'] == 'fit'

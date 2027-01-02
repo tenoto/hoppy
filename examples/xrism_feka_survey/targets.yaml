@@ -1,0 +1,10 @@
+schema_version: 1
+targets:
+  # Enable only after supplying an ObsID-specific Resolve config and reviewing screening.
+  - {name: 'Cen X-3', obsid: '300003010', enabled: false, resolve_config: configs/300003010_resolve.yaml}
+  - {name: 'Vela X-1', obsid: '201131010', enabled: false, resolve_config: configs/201131010_resolve.yaml}
+  - {name: 'GX 301-2', obsid: '201072010', enabled: false, resolve_config: configs/201072010_resolve.yaml}
+  - {name: 'OAO 1657-415', obsid: '202084010', enabled: false, resolve_config: configs/202084010_resolve.yaml}
+  - {name: '4U 1538-522', obsid: '202088010', enabled: false, resolve_config: configs/202088010_resolve.yaml}
+  - {name: '4U 1700-37', obsid: '201064010', enabled: false, resolve_config: configs/201064010_resolve.yaml}
+  - {name: 'Vela X-1 (new)', obsid: '300057020', enabled: false, resolve_config: configs/300057020_resolve.yaml}

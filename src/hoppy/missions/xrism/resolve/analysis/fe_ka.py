@@ -7,7 +7,6 @@ import html
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import traceback
@@ -85,7 +84,7 @@ def draw(out,record,meta,stem,obsid,target,plot_band):
     fig,(ax,bx)=plt.subplots(2,1,sharex=True,figsize=(10,7),
         gridspec_kw={'height_ratios':[3,1],'hspace':0.04})
     ax.errorbar(e,data,yerr=p['data_error'],fmt='k.',markersize=3,label='Resolve Hp data')
-    ax.plot(e,model,'r-',lw=1.5,label='powerlaw + zbfeklor')
+    ax.plot(e,model,'r-',lw=1.5,label=record['model'].replace('+',' + '))
     ax.plot(e,p['nxb_comparison'],'--',color='tab:blue',lw=1.3,label='NXB (display only)')
     ax.legend(loc='best');ax.set_ylabel('Counts s⁻¹ keV⁻¹')
     bx.errorbar(e,r,yerr=p['residual_error'],fmt='k.',markersize=3)
@@ -98,23 +97,24 @@ def draw(out,record,meta,stem,obsid,target,plot_band):
     plt.close(fig)
 
 
-def load_config(path):
+def load_config(path, line='ka'):
     cfg=yaml.safe_load(Path(path).read_text())
     if not isinstance(cfg,dict) or cfg.get('schema_version')!=1:
-        raise ValueError('Invalid Fe K-alpha configuration')
+        raise ValueError(f'Invalid Fe K-{line} configuration')
     obsid=str(cfg.get('obsid',''))
     if not obsid.isdigit() or len(obsid)!=9:raise ValueError('Expected nine-digit ObsID')
     for key in ('fit_energy_keV','plot_energy_keV'):
         band=cfg.get(key)
         if not isinstance(band,list) or len(band)!=2 or not 0<float(band[0])<float(band[1]):
             raise ValueError(f'Invalid {key}')
-    if cfg.get('model')!='powerlaw+zbfeklor':raise ValueError('Unsupported Fe K-alpha model')
+    expected={'ka':'powerlaw+zbfeklor','kb':'powerlaw+zbfekblor'}[line]
+    if cfg.get('model')!=expected:raise ValueError(f'Expected {expected} model')
     if cfg.get('background_policy')!='display_only':
         raise ValueError('Only display_only NXB is implemented; background is not fitted')
     return cfg
 
 
-def main(argv=None):
+def main(argv=None, *, line='ka'):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project-root',type=Path,required=True)
     parser.add_argument('--config',type=Path,required=True)
@@ -123,8 +123,9 @@ def main(argv=None):
     mode.add_argument('--execute',action='store_true')
     mode.add_argument('--dry-run',action='store_true')
     args=parser.parse_args(argv)
-    cfg=load_config(args.config)
-    obsid=cfg['obsid'];stem=f'xa{obsid}rsl_hp_pxwo12n27_feka_zbfeklor'
+    cfg=load_config(args.config,line)
+    obsid=cfg['obsid'];model_suffix=cfg['model'].split('+',1)[1]
+    stem=f'xa{obsid}rsl_hp_pxwo12n27_fe{line}_'+model_suffix
     fit_band=tuple(map(float,cfg['fit_energy_keV']))
     plot_band=tuple(map(float,cfg['plot_energy_keV']))
     root=args.project_root.expanduser().resolve()
@@ -140,13 +141,14 @@ def main(argv=None):
     with fits.open(selected['04']) as hd:
         meta['exposure_ks']=float(hd['SPECTRUM'].header['EXPOSURE'])/1000
     if not args.execute:
-        print(f'Fe K-alpha preflight passed: {obsid}, {cfg.get("target",obsid)}')
+        print(f'Fe K-{line} preflight passed: {obsid}, {cfg.get("target",obsid)}')
         print('Inputs:',*(str(p) for p in selected.values()),sep='\n  ')
         print('NXB: display only; fit uses the gross source spectrum')
         return 0
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     base=root/'analysis/xrism'/obsid/'resolve'
-    dest=base/('fe_ka_zbfeklor_hp_pxwo12n27_'+stamp)
+    number = '01' if line == 'ka' else '02'
+    dest=base/(f'{number}_observed_fe{line}_{model_suffix}_hp_pxwo12n27_'+stamp)
     dest.mkdir(parents=True,exist_ok=False)
     out=dest/'output';out.mkdir();logs=dest/'logs';logs.mkdir()
     state={'status':'running','started_at':datetime.now(timezone.utc).isoformat(),
@@ -162,7 +164,8 @@ def main(argv=None):
            f'{stem}_elc.rmf':'05_elc',f'{stem}_elc.arf':'05_elc_arf',f'{stem}_nxb.pi':'05b'}
     try:
         for name,key in links.items():(out/name).symlink_to(selected[key])
-        (dest/'worker_config.json').write_text(json.dumps({'energy_keV':list(fit_band),'stem':stem}))
+        (dest/'worker_config.json').write_text(json.dumps({'energy_keV':list(fit_band),'stem':stem,
+                                                          'model':cfg['model']}))
         cmd=[str(args.xspec_python),'-m','hoppy.missions.xrism.resolve.analysis.fe_ka_worker','../worker_config.json']
         state['command']=cmd
         env=os.environ.copy()
@@ -189,9 +192,9 @@ def main(argv=None):
         items=''.join(f'<li><a href="output/{html.escape(p.name)}">{html.escape(p.name)}</a></li>'
                       for p in sorted(out.iterdir()) if p.is_file() and not p.is_symlink())
         (dest/'index.html').write_text('<!doctype html><html lang="en"><meta charset="utf-8">'
-             f'<title>{html.escape(state["target"])} Fe K-alpha</title><h1>{html.escape(state["target"])}: Fe K-alpha fit</h1>'
+             f'<title>{html.escape(state["target"])} Fe K-{line}</title><h1>{html.escape(state["target"])}: Fe K-{line} fit</h1>'
              f'<p>ObsID {obsid} | {html.escape(meta["observation_date"])} | {meta["exposure_ks"]:.1f} ks | '
-             f'{html.escape(state["status"])}</p><p>XSPEC powerlaw + zbfeklor; velocity sigma and redshift free. '
+             f'{html.escape(state["status"])}</p><p>XSPEC {html.escape(cfg["model"])}; velocity sigma and redshift free. '
              'Gross Hp spectrum fitted using C-stat; NXB comparison only. Core and ELC responses tied.</p>'
              f'<img style="max-width:100%" src="output/{stem}_fit_spec.png"><ul>'+items+'</ul></html>')
         _render_analysis_index(base,obsid)
@@ -201,7 +204,8 @@ def main(argv=None):
 
 def _render_analysis_index(base,obsid):
     rows=[]
-    for step in sorted(base.glob('fe_ka_zbfeklor_hp_pxwo12n27_*/step.yaml')):
+    for step in sorted(set(base.glob('*observed_fe??_zbfek*lor_hp_pxwo12n27_*/step.yaml')) |
+                       set(base.glob('fe_k?_zbfek*lor_hp_pxwo12n27_*/step.yaml'))):
         state=yaml.safe_load(step.read_text()) or {}
         rows.append(f'<tr><td><a href="{html.escape(step.parent.name)}/index.html">{html.escape(step.parent.name)}</a></td>'
                     f'<td>{html.escape(state.get("status","unknown"))}</td><td>{html.escape(str(state.get("statistic","")))}</td>'

@@ -4,10 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hoppy"
-version = "0.4.0a6"
+version = "0.4.0a8"
 description = "Traceable XRISM Resolve and Xtend analysis workflows"
 requires-python = ">=3.10"
 dependencies = ["PyYAML>=6", "astropy>=5.3", "numpy>=1.24", "matplotlib>=3.7", "scipy>=1.10"]
+optional-dependencies = {survey = ["openpyxl>=3.1"]}
 readme = "README.md"
 
 [project.scripts]

@@ -63,6 +63,15 @@ hoppy xrism fe-ka-fit --project-root "$project" --config "$project/fe_ka_fit.yam
 
 先に `python -c 'import xspec; print(xspec.Xset.version)'` で PyXspec を確認してください。HOPPY の仮想環境で `hoppy` を実行する場合も、`HOPPY_XSPEC_PYTHON` は HEASoft の Python に指定します。出力は `analysis/xrism/300057020/resolve/index.html` から参照できます。NXB は図に比較表示するだけで、XSPEC で差し引きも背景モデルへの組み込みもしません。フィットは未減算の Hp スペクトルに C-stat を適用し、Velocity と Redshift を自由パラメータにします。
 
+Fe Kβ を同じ Hp データから独立にフィットするには、`fe_kb_fit.yaml` をコピーしたプロジェクトで次を実行します。
+
+```bash
+hoppy xrism fe-kb-fit --project-root "$project" --config "$project/fe_kb_fit.yaml" --dry-run
+hoppy xrism fe-kb-fit --project-root "$project" --config "$project/fe_kb_fit.yaml" --execute
+```
+
+XSPEC の `powerlaw+zbfekblor` を 7.00–7.18 keV に適用します。初期速度幅と redshift は Fe Kα と同じですが、**両者のパラメータを自動的に結合しません**。弱い Fe Kβ 輝線では幅と赤方偏移が拘束されない可能性があります。7 keV 近傍の Fe XXVI、連続成分、NXB とゲインを確認してから解釈してください。結果は同じ `analysis/xrism/300057020/resolve/index.html` に Fe Kα と並びます。
+
 ## 注意
 
 この環境では `300057020` の実データと HEASoft/CALDB を使った全工程は実行していません。例の先頭から実データで検証し、異常があれば `step.yaml`、`results.yaml`、`logs/` と図を確認してください。

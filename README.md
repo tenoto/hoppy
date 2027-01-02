@@ -31,7 +31,7 @@ python -m pip install -e .
 hoppy --version
 ```
 
-`hoppy --version` でインストールした版を確認してください。以下の設定例は 0.4.0a6 のコードに対応します。`pip install -e .` は編集中のチェックアウトを参照します。
+`hoppy --version` でインストールした版を確認してください。以下の設定例は 0.4.0a7 のコードに対応します。`pip install -e .` は編集中のチェックアウトを参照します。
 
 ## リポジトリ内のフォルダ
 
@@ -42,7 +42,7 @@ hoppy --version
 | `src/hoppy/execution/` | コマンド実行、処理記録、HTML 一覧に使う共通処理。 |
 | `src/hoppy/missions/xrism/` | XRISM 共通のダウンロード、既存データの登録など。 |
 | `src/hoppy/missions/xrism/resolve/` | Resolve の再処理、選別、スペクトル、応答、NXB、フィット。 |
-| `src/hoppy/missions/xrism/resolve/analysis/` | 再処理から独立した Fe Kα 狭帯域フィット。 |
+| `src/hoppy/missions/xrism/resolve/analysis/` | 再処理から独立した Fe Kα/Kβ 狭帯域フィット。 |
 | `src/hoppy/missions/xrism/xtend/` | Xtend の画像、領域、抽出、応答、品質確認、フィット。 |
 | `examples/vela_300057020/` | 外部アーカイブを使う Vela X-1 の設定例と[実行手順](examples/vela_300057020/README.md)。 |
 | `examples/xrayproj/` | 以前の XRISM プロジェクトの設定例。 |
@@ -147,15 +147,17 @@ Xtend 03 の領域は候補であり、窓・CCD ギャップ・bad pixel・他�
 
 ### Resolve Fe Kα の解析
 
-`process/` の Resolve 04、05、05b を使って、独立した `analysis/xrism/<ObsID>/resolve/` に `powerlaw+zbfeklor` の狭帯域フィットを保存できます。設定例は [`fe_ka_fit.yaml`](examples/vela_300057020/fe_ka_fit.yaml) です。元アーカイブと工程の出力は変更しません。
+`process/` の Resolve 04、05、05b を使って、独立した `analysis/xrism/<ObsID>/resolve/` に Fe Kα の `powerlaw+zbfeklor`、Fe Kβ の `powerlaw+zbfekblor` 狭帯域フィットを保存できます。設定例は [`fe_ka_fit.yaml`](examples/vela_300057020/fe_ka_fit.yaml) と [`fe_kb_fit.yaml`](examples/vela_300057020/fe_kb_fit.yaml) です。元アーカイブと工程の出力は変更しません。
 
 ```bash
 export HOPPY_XSPEC_PYTHON="$(command -v python)"  # PyXspec が使用可能な HEASoft Python
 hoppy xrism fe-ka-fit --project-root "$project" --config "$project/fe_ka_fit.yaml" --dry-run
 hoppy xrism fe-ka-fit --project-root "$project" --config "$project/fe_ka_fit.yaml" --execute
+hoppy xrism fe-kb-fit --project-root "$project" --config "$project/fe_kb_fit.yaml" --dry-run
+hoppy xrism fe-kb-fit --project-root "$project" --config "$project/fe_kb_fit.yaml" --execute
 ```
 
-`$project` は上の Vela X-1 設定例をコピーしたディレクトリです。NXB は図に比較表示するだけで、フィットには加減算しません。C-stat を未減算スペクトルに適用します。速度幅と Redshift は自由パラメータです。解析履歴は `analysis/xrism/300057020/resolve/index.html` から確認できます。
+`$project` は上の Vela X-1 設定例をコピーしたディレクトリです。NXB は図に比較表示するだけで、フィットには加減算しません。C-stat を未減算スペクトルに適用します。速度幅と Redshift はそれぞれのフィットで自由パラメータであり、Fe Kα と Fe Kβ の間では結合しません。Fe Kβ は Fe XXVI、背景、ゲインの影響を確認してください。解析履歴は `analysis/xrism/300057020/resolve/index.html` から確認できます。
 
 ## テストと制限
 
@@ -169,3 +171,13 @@ python -m build
 オフライン試験は API・ファイル配置・履歴・簡単なデータ整合性を対象とし、HEASoft/CALDB による実観測の全工程や科学的な妥当性は保証しません。実データを使うときは dry run、ログ、HTML、必要な CALDB/NXB、作成した図を確認してください。
 
 ライセンスは [MIT](LICENSE) です。詳細な変更点は [RELEASE_NOTES.md](RELEASE_NOTES.md) を参照してください。
+
+## Multi-ObsID Fe K survey (0.4.0a8)
+
+See [`examples/xrism_feka_survey/`](examples/xrism_feka_survey/README.md).
+The opt-in `hoppy xrism fe-survey` command runs register, Resolve steps and separate
+observed-frame K-alpha/K-beta fits per target; failures are logged per ObsID.
+Use `--stages observed_feka observed_fekb` to fit an already processed observation.
+Inputs remain under the configured external HEASARC archive. The planned orbital
+correction stages are documented but cannot yet be executed. The current narrow-band
+fits are exploratory and do not reproduce the full model of the conference slides.

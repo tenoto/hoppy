@@ -99,4 +99,4 @@ class TestDownload(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)/'paths.yaml'; p.write_text('archive_root: ~/test-data\n')
             self.assertEqual(archive_root(config=p), Path('~/test-data').expanduser())
-            self.assertEqual(archive_root(tmp, p), Path(tmp))
+            self.assertEqual(archive_root(tmp, p), Path(tmp).resolve())

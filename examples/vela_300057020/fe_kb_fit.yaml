@@ -1,0 +1,9 @@
+schema_version: 1
+obsid: '300057020'
+target: Vela X-1
+model: powerlaw+zbfekblor
+# Narrow-band exploratory fit around neutral Fe K-beta (~7.05 keV).
+# Inspect possible Fe XXVI emission near the low-energy edge before interpreting.
+fit_energy_keV: [7.00, 7.18]
+plot_energy_keV: [7.00, 7.15]
+background_policy: display_only

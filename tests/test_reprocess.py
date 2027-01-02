@@ -83,7 +83,7 @@ p.write_text('numerrs,i,h,0,,,"errors"\\n')
         self.assertEqual(result['status'],'complete')
         step=self.project/f'process/xrism/{OBS}/resolve/runs/external/01_reprocess'
         record=yaml.safe_load((step/'step.yaml').read_text())
-        self.assertEqual(record['input'],str(external))
+        self.assertEqual(Path(record['input']), external.resolve())
         self.assertTrue(next(external.glob('resolve/event_uf/*.evt')).is_file())
         self.assertFalse((self.project/'archive/xrism'/OBS).exists())
 

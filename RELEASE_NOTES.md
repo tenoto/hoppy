@@ -1,3 +1,16 @@
+# v0.4.0a7 — Resolve Fe Kβ analysis (development release)
+
+- Add `hoppy xrism fe-kb-fit` under `analysis/xrism/<ObsID>/resolve/` with XSPEC `powerlaw+zbfekblor`.
+- Share the Fe Kα provenance checks, dual responses, NXB comparison, bounded C-stat fit, plots, and analysis index.
+- Add an independent Vela X-1 configuration for the 7.00–7.18 keV band; do not implicitly tie Kβ parameters to Kα.
+
+# v0.4.0a6 — Resolve Fe Kα analysis (development release)
+
+- Add `hoppy xrism fe-ka-fit` as a separate analysis stage under `analysis/xrism/<ObsID>/resolve/`.
+- Validate adopted Resolve 04/05/05b outputs against recorded SHA-256 hashes before fitting.
+- Fit the gross Hp spectrum with PyXspec `powerlaw+zbfeklor` using core and ELC responses; free velocity width and redshift, C-stat, bounded repeat fits, and NXB displayed without subtraction.
+- Write ObsID-bearing results, configuration, logs, provenance, figures, and an analysis index. The observation pipeline and original archive are not modified.
+
 # v0.4.0a5 — アーカイブ共有と表示の改善（開発版）
 
 - 改訂した日本語 README と Vela X-1 の外部アーカイブ設定例を継続。
@@ -35,9 +48,9 @@
 - 設定例と観測別 reference の YAML/region を `examples/xrayproj` に分離。生データ・プロセス出力を追跡しない。
 - Python パッケージを `0.3.0a1` としてビルド確認。HEASoft/CALDB によるエンドツーエンド実観測試験と他 ObsID への一般化は今後の課題。
 - 公開直前に、例の region や観測品質の判断について解析担当者がレビューすること。
-# v0.4.0a6 — Resolve Fe Kα analysis (development release)
 
-- Add `hoppy xrism fe-ka-fit` as a separate analysis stage under `analysis/xrism/<ObsID>/resolve/`.
-- Validate adopted Resolve 04/05/05b outputs against recorded SHA-256 hashes before fitting.
-- Fit the gross Hp spectrum with PyXspec `powerlaw+zbfeklor` using core and ELC responses; free velocity width and redshift, C-stat, bounded repeat fits, and NXB displayed without subtraction.
-- Write ObsID-bearing results, configuration, logs, provenance, figures, and an analysis index. The observation pipeline and original archive are not modified.
+## 0.4.0a8
+
+- Added a project-local, opt-in multi-ObsID Fe-line survey runner and YAML/CSV/optional Excel summary.
+- New observed-fit output directories begin `01_observed_feka` and `02_observed_fekb`.
+- Reserved orbital timing, energy correction, and corrected-fit stages in an example README; no orbital correction is executed.

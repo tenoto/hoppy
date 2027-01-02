@@ -17,7 +17,7 @@ class ProjectTest(unittest.TestCase):
             shutil.move(root, moved)
             with patch('hoppy.cli.main.download') as get:
                 self.assertEqual(main(['xrism','download','--project-root',str(moved), '--obsid','201131010','--dry-run']), 0)
-                self.assertEqual(get.call_args.args[1], moved/'archive')
+                self.assertEqual(get.call_args.args[1], (moved/'archive').resolve())
                 self.assertTrue(get.call_args.args[3])
             self.assertFalse((moved/'archive').exists())
 
