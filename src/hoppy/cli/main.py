@@ -24,6 +24,13 @@ def main(argv=None):
     reg.add_argument('--obsid', required=True)
     reg.add_argument('--project-root', required=True)
     reg.add_argument('--dry-run', action='store_true')
+    analysis = commands.add_parser('fe-ka-fit', help='Fit Resolve Fe K-alpha in analysis/ using zbfeklor')
+    analysis.add_argument('--project-root', required=True)
+    analysis.add_argument('--config', required=True)
+    analysis.add_argument('--xspec-python')
+    analysis_mode = analysis.add_mutually_exclusive_group()
+    analysis_mode.add_argument('--execute', action='store_true')
+    analysis_mode.add_argument('--dry-run', action='store_true')
     rep = commands.add_parser('reprocess', help='Resolve recalibration and standard screening')
     rep.add_argument('--obsid', required=True)
     rep.add_argument('--project-root', required=True)
@@ -43,6 +50,13 @@ def main(argv=None):
         flow_mode.add_argument('--dry-run', action='store_true')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'fe-ka-fit':
+            from hoppy.missions.xrism.resolve.analysis.fe_ka import main as fit_main
+            options = ['--project-root', args.project_root, '--config', args.config,
+                       '--execute' if args.execute else '--dry-run']
+            if args.xspec_python:
+                options += ['--xspec-python', args.xspec_python]
+            return fit_main(options)
         if args.command in ('resolve','xtend'):
             from hoppy.missions.xrism.resolve import pipeline
             from hoppy.missions.xrism.xtend import xtend_pipeline

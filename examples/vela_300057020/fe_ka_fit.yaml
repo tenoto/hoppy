@@ -1,0 +1,7 @@
+schema_version: 1
+obsid: '300057020'
+target: Vela X-1
+model: powerlaw+zbfeklor
+fit_energy_keV: [6.20, 6.60]
+plot_energy_keV: [6.25, 6.55]
+background_policy: display_only

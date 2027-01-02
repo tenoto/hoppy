@@ -51,6 +51,18 @@ hoppy xrism xtend --project-root "$project" --config "$project/pipeline_xtend.ya
 
 確認後 `--execute` に変え、05、06、07 の順に進めます。生成物の一覧は `$project/process/index.html`、ObsID の二装置の入口は `$project/process/xrism/300057020/index.html` にあります。
 
+## 5. Resolve Fe Kα の独立した解析
+
+Resolve の 04、05、05b が完了したら、`fe_ka_fit.yaml` の ObsID、フィット範囲、表示範囲を確認します。PyXspec が使える Python を指定します。この工程は `process/` に追加せず、`analysis/xrism/300057020/resolve/` に日時付きの新しい試行を記録します。
+
+```bash
+export HOPPY_XSPEC_PYTHON="$(command -v python)"  # HEASoft の PyXspec を import できる Python
+hoppy xrism fe-ka-fit --project-root "$project" --config "$project/fe_ka_fit.yaml" --dry-run
+hoppy xrism fe-ka-fit --project-root "$project" --config "$project/fe_ka_fit.yaml" --execute
+```
+
+先に `python -c 'import xspec; print(xspec.Xset.version)'` で PyXspec を確認してください。HOPPY の仮想環境で `hoppy` を実行する場合も、`HOPPY_XSPEC_PYTHON` は HEASoft の Python に指定します。出力は `analysis/xrism/300057020/resolve/index.html` から参照できます。NXB は図に比較表示するだけで、XSPEC で差し引きも背景モデルへの組み込みもしません。フィットは未減算の Hp スペクトルに C-stat を適用し、Velocity と Redshift を自由パラメータにします。
+
 ## 注意
 
 この環境では `300057020` の実データと HEASoft/CALDB を使った全工程は実行していません。例の先頭から実データで検証し、異常があれば `step.yaml`、`results.yaml`、`logs/` と図を確認してください。

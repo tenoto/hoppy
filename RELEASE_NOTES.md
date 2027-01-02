@@ -35,3 +35,9 @@
 - 設定例と観測別 reference の YAML/region を `examples/xrayproj` に分離。生データ・プロセス出力を追跡しない。
 - Python パッケージを `0.3.0a1` としてビルド確認。HEASoft/CALDB によるエンドツーエンド実観測試験と他 ObsID への一般化は今後の課題。
 - 公開直前に、例の region や観測品質の判断について解析担当者がレビューすること。
+# v0.4.0a6 — Resolve Fe Kα analysis (development release)
+
+- Add `hoppy xrism fe-ka-fit` as a separate analysis stage under `analysis/xrism/<ObsID>/resolve/`.
+- Validate adopted Resolve 04/05/05b outputs against recorded SHA-256 hashes before fitting.
+- Fit the gross Hp spectrum with PyXspec `powerlaw+zbfeklor` using core and ELC responses; free velocity width and redshift, C-stat, bounded repeat fits, and NXB displayed without subtraction.
+- Write ObsID-bearing results, configuration, logs, provenance, figures, and an analysis index. The observation pipeline and original archive are not modified.
